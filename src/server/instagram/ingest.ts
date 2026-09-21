@@ -339,6 +339,27 @@ async function ingestIgManualEcho(input: {
   const waMessageId = `ig_${input.mid}`;
   const messageType = input.media?.kind ?? "text";
 
+  // Meta emite echo también para mensajes enviados por Cloud API, con un mid
+  // distinto al que dio la respuesta del POST. Sin este check, cada mensaje
+  // de la IA se ve duplicado (uno como "IA", otro como "Celular").
+  if (input.text) {
+    const cutoff = new Date(waTimestamp.getTime() - 5 * 60 * 1000);
+    const twin = await db
+      .select({ id: schema.message.id })
+      .from(schema.message)
+      .where(
+        and(
+          eq(schema.message.organizationId, input.organizationId),
+          eq(schema.message.conversationId, conversation.id),
+          eq(schema.message.direction, "out"),
+          eq(schema.message.text, input.text),
+          sql`${schema.message.waTimestamp} >= ${cutoff}`
+        )
+      )
+      .limit(1);
+    if (twin[0]) return; // ya guardado por Cloud API o echo previo
+  }
+
   const inserted = await db
     .insert(schema.message)
     .values({

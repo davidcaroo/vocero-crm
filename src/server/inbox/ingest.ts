@@ -327,6 +327,31 @@ async function ingestManualEcho(
 
   const waTimestamp = toDate(echo.timestamp);
 
+  // Meta emite `smb_message_echoes` TAMBIÉN para mensajes enviados por
+  // Cloud API (no solo los manuales del celular): el wa_message_id del
+  // echo cambia respecto al que dio la respuesta del POST /messages, así
+  // que el UNIQUE por waMessageId no basta para dedup. Buscamos por texto
+  // + ventana temporal: si ya hay un `out` reciente con el mismo texto en
+  // la conversación, este echo es de un mensaje que Vocero ya guardó.
+  const echoText = echo.text?.body ?? null;
+  if (echoText !== null) {
+    const cutoff = new Date(waTimestamp.getTime() - 5 * 60 * 1000);
+    const twin = await db
+      .select({ id: schema.message.id })
+      .from(schema.message)
+      .where(
+        and(
+          eq(schema.message.organizationId, organizationId),
+          eq(schema.message.conversationId, conversation.id),
+          eq(schema.message.direction, "out"),
+          eq(schema.message.text, echoText),
+          sql`${schema.message.waTimestamp} >= ${cutoff}`
+        )
+      )
+      .limit(1);
+    if (twin[0]) return; // ya lo teníamos: fue enviado por Cloud API o por otro echo previo
+  }
+
   // Idempotencia dura: los mensajes ya registrados (o echoes repetidos) no
   // duplican efectos — mismo wa_message_id → sin inserción ni handoff extra.
   const inserted = await db
@@ -338,7 +363,7 @@ async function ingestManualEcho(
       waMessageId: echo.id,
       direction: "out",
       type: echo.type,
-      text: echo.text?.body ?? null,
+      text: echoText,
       status: "sent",
       origin: "manual",
       waTimestamp,
