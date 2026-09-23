@@ -22,21 +22,27 @@ const ADS_TAB: Tab = { href: "/settings/ads", label: "Anuncios" };
 /** 017 — "Messenger" solo si el canal está encendido con CHANNELS. */
 const MESSENGER_TAB: Tab = { href: "/settings/messenger", label: "Messenger" };
 
+/** 014 — "Instagram" solo si el canal está encendido con CHANNELS. */
+const INSTAGRAM_TAB: Tab = { href: "/settings/instagram", label: "Instagram" };
+
 export function SettingsNav({
   agenda = false,
   atribucion = false,
   messenger = false,
+  instagram = false,
 }: {
   agenda?: boolean;
   atribucion?: boolean;
   messenger?: boolean;
+  instagram?: boolean;
 }) {
   const pathname = usePathname();
   // Qué pestañas existen lo decide el servidor y baja por prop: este es un
   // componente de cliente y no puede leer variables de entorno.
-  // Messenger va junto a WhatsApp: son las dos conexiones de mensajería.
+  // Instagram + Messenger van junto a WhatsApp: las 3 conexiones de mensajería.
   const tabs = [
     ...TABS.slice(0, 1),
+    ...(instagram ? [INSTAGRAM_TAB] : []),
     ...(messenger ? [MESSENGER_TAB] : []),
     ...TABS.slice(1),
     ...(agenda ? [AGENDA_TAB] : []),
