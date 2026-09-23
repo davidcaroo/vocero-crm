@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, gte, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { publish } from "@/server/events/bus";
@@ -353,7 +353,7 @@ async function ingestIgManualEcho(input: {
           eq(schema.message.conversationId, conversation.id),
           eq(schema.message.direction, "out"),
           eq(schema.message.text, input.text),
-          sql`${schema.message.waTimestamp} >= ${cutoff}`
+          gte(schema.message.waTimestamp, cutoff)
         )
       )
       .limit(1);
