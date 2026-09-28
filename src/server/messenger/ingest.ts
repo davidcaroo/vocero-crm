@@ -1,7 +1,18 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, gte, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
-import { FB_PREFIX } from "@/server/inbox/identity";
-import { ingestInboundMessage } from "@/server/inbox/ingest";
+import { newId } from "@/lib/db/ids";
+import { publish } from "@/server/events/bus";
+import {
+  FB_PREFIX,
+  getOrCreateContactByIdentity,
+} from "@/server/inbox/identity";
+import {
+  attachMediaAsset,
+  getOrCreateConversation,
+  ingestInboundMessage,
+  serializeMessage,
+  type MediaInput,
+} from "@/server/inbox/ingest";
 import {
   getMessengerCredentialsByAccountRef,
   getMessengerCredentialsByPageId,
@@ -28,7 +39,11 @@ import { zernioSentAtSeconds, type ZernioEvent } from "@/server/zernio";
 export type MessengerInbound = {
   /** Llave de enrutado: la página (Meta) o la cuenta de Zernio. */
   routeKey: string;
-  /** Page-Scoped ID del remitente: la identidad del contacto (`fb:<PSID>`). */
+  /**
+   * Page-Scoped ID del OTRO extremo de la conversación (el contacto).
+   *   entrante → sender.id
+   *   echo     → recipient.id (la página se lo envió al cliente)
+   */
   psid: string;
   /** Id del mensaje en la plataforma, para deduplicar. */
   messageId: string;
@@ -41,6 +56,14 @@ export type MessengerInbound = {
   profileName: string | null;
   /** Hilo en la plataforma de origen: hace falta para responder por Zernio. */
   threadRef: string | null;
+  /**
+   * true = mensaje que la página envió a mano desde Facebook / Meta Business
+   * Suite / la app móvil. Se guarda como saliente `origin='manual'` y pausa
+   * la IA (mismo patrón que WA `smb_message_echoes` e IG `is_echo`).
+   */
+  isEcho?: boolean;
+  /** URL efímera del adjunto (Meta). null para Zernio o texto puro. */
+  attachmentUrl?: string | null;
 };
 
 type MetaPagePayload = {
@@ -69,10 +92,10 @@ type MetaPagePayload = {
 };
 
 /**
- * Tipos de adjunto → tipo de mensaje del CRM. En la v1 el adjunto no se
- * descarga (ambas fuentes lo entregan como URL temporal, no como id de media):
- * el mensaje entra con su tipo para que la bandeja enseñe "📎 Imagen" en vez
- * de perder el mensaje, y el operador sepa que hay algo que ver.
+ * Tipos de adjunto → tipo de mensaje del CRM. Meta entrega el adjunto como
+ * URL efímera (~60 s); el binario se descarga inline dentro de la ingesta
+ * (ver `downloadFbAttachment`) y se guarda como `mediaAsset` con storagePath
+ * para que Sofía pueda ver la imagen y la bandeja la muestre.
  */
 const ATTACHMENT_TYPE: Record<string, string> = {
   image: "image",
@@ -99,18 +122,26 @@ export function normalizeMetaPagePayload(payload: unknown): MessengerInbound[] {
       // Acuses de entrega/lectura y postbacks no son mensajes: nada que
       // enseñar en la bandeja.
       if (!msg) continue;
-      // Los echos son lo que la página mandó desde su propia bandeja de
-      // Facebook. Fuera del alcance de la v1: se ignoran sin ruido.
-      if (msg.is_echo) continue;
 
-      const psid = m.sender?.id;
       const mid = msg.mid;
-      if (!psid || !mid) continue;
+      if (!mid) continue;
+
+      const isEcho = msg.is_echo === true;
+      // Echo → el contacto es el destinatario. Inbound → el remitente.
+      const psid = isEcho ? m.recipient?.id : m.sender?.id;
+      if (!psid) continue;
 
       const text =
         typeof msg.text === "string" && msg.text.length > 0 ? msg.text : null;
-      const type = resolveType(text, msg.attachments?.[0]);
+      const firstAttachment = msg.attachments?.[0];
+      const type = resolveType(text, firstAttachment);
       if (!type) continue; // ni texto ni adjunto: no hay nada que ingerir
+
+      // URL del adjunto (Meta): se descarga inline en `ingestAll`.
+      const attachmentUrl =
+        firstAttachment && !firstAttachment.payload?.sticker_id
+          ? firstAttachment.payload?.url ?? null
+          : null;
 
       out.push({
         routeKey: pageId,
@@ -124,6 +155,8 @@ export function normalizeMetaPagePayload(payload: unknown): MessengerInbound[] {
         // Meta no manda nombre ni usuario en el webhook: se consulta aparte.
         profileName: null,
         threadRef: null,
+        isEcho,
+        attachmentUrl,
       });
     }
   }
@@ -242,6 +275,38 @@ async function ingestAll(
     }
 
     const identity = `${FB_PREFIX}${evt.psid}`;
+
+    // Adjunto Meta: la URL expira en ~60 s. Se descarga aquí; falla de red
+    // deja `null` y el mensaje sigue con el texto (si hay) o se cae más
+    // abajo con el fallback de tipo. Zernio no trae URL — descarta.
+    let media: MediaInput | null = null;
+    if (source === "meta" && evt.attachmentUrl) {
+      media = await downloadFbAttachment(
+        evt.messageId,
+        evt.attachmentUrl,
+        evt.type
+      );
+    }
+
+    // Echo (solo Meta): mensaje que el dueño envió desde Facebook / MBS /
+    // móvil. Se ingesta como saliente `origin='manual'` y pausa la IA.
+    if (evt.isEcho) {
+      try {
+        await ingestFbManualEcho({
+          organizationId: creds.organizationId,
+          recipientPsid: evt.psid,
+          messageId: evt.messageId,
+          text: evt.text,
+          media,
+          timestamp: evt.timestamp,
+          type: evt.type,
+        });
+      } catch (err) {
+        console.error(`[messenger] echo fb_${evt.messageId} falló:`, err);
+      }
+      continue;
+    }
+
     // El nombre se resuelve UNA vez, la primera que se ve al PSID: después el
     // contacto ya existe y el nombre que tenga (o el que editó el operador)
     // manda. Consultarlo en cada mensaje sería un viaje al proveedor por
@@ -264,10 +329,173 @@ async function ingestAll(
       // Prefijado para que no colisione jamás con un id de WhatsApp ni de
       // Instagram en el índice único de mensajes.
       waMessageId: `fb_${evt.messageId}`,
-      type: evt.type,
+      type: media?.kind ?? evt.type,
       text: evt.text,
+      media,
       timestamp: evt.timestamp,
       threadRef: evt.threadRef,
     });
   }
+}
+
+/**
+ * Descarga un adjunto Meta (URL efímera ~60 s) a Buffer. `attachMediaAsset`
+ * lo guarda después con el `assetId` real → `/api/media/[assetId]` lo halla.
+ * Cualquier error queda como `null` — el mensaje sigue con texto o kind
+ * "unsupported" para que la bandeja no lo pierda.
+ */
+async function downloadFbAttachment(
+  mid: string,
+  url: string,
+  type: string
+): Promise<MediaInput | null> {
+  // Solo tipos que el mediaAsset.kind acepta.
+  const kind = MEDIA_KIND_BY_TYPE[type];
+  if (!kind) return null;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
+    if (!res.ok) {
+      console.warn(`[messenger] adjunto ${mid} devolvió ${res.status}`);
+      return null;
+    }
+    const mimeType =
+      res.headers.get("content-type")?.split(";")[0]?.trim() ?? null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    return {
+      kind,
+      waMediaId: null,
+      mimeType,
+      fileName: null,
+      caption: null,
+      payload: { source: "messenger" },
+      fetchStatus: "available",
+      data: buf,
+    };
+  } catch (err) {
+    console.warn(`[messenger] adjunto ${mid} falló:`, err);
+    return null;
+  }
+}
+
+const MEDIA_KIND_BY_TYPE: Record<string, MediaInput["kind"]> = {
+  image: "image",
+  video: "video",
+  audio: "audio",
+  document: "document",
+};
+
+/**
+ * Echo de Messenger: mensaje que el dueño envió A MANO desde Facebook,
+ * Meta Business Suite, o la app móvil de la página. Se registra como
+ * saliente `origin='manual'` y pausa la IA — mismo patrón que
+ * `smb_message_echoes` de WhatsApp y `is_echo` de Instagram. Idempotente
+ * por `waMessageId`. Con dedup por texto+timestamp para NO duplicar los
+ * mensajes que Vocero mismo envió por la Send API (Meta re-emite echo
+ * también para esos).
+ */
+async function ingestFbManualEcho(input: {
+  organizationId: string;
+  recipientPsid: string;
+  messageId: string;
+  text: string | null;
+  media: MediaInput | null;
+  timestamp: string;
+  type: string;
+}): Promise<void> {
+  const db = getDb();
+  const identity = `${FB_PREFIX}${input.recipientPsid}`;
+
+  const { contact } = await getOrCreateContactByIdentity(input.organizationId, {
+    identity,
+    channel: "messenger",
+    phone: null,
+    waUserId: null,
+    profileName: null,
+  });
+  const conversation = await getOrCreateConversation(
+    input.organizationId,
+    contact.id,
+    { channel: "messenger" }
+  );
+
+  const waTimestamp = new Date(Number(input.timestamp) * 1000);
+  const waMessageId = `fb_${input.messageId}`;
+  const messageType = input.media?.kind ?? input.type;
+
+  // Dedup por texto+timestamp: Meta emite echo también para mensajes que
+  // envió Vocero por Cloud API. Sin esto, cada respuesta del bot aparece
+  // duplicada (una "IA", otra "Celular").
+  if (input.text) {
+    const cutoff = new Date(waTimestamp.getTime() - 5 * 60 * 1000);
+    const twin = await db
+      .select({ id: schema.message.id })
+      .from(schema.message)
+      .where(
+        and(
+          eq(schema.message.organizationId, input.organizationId),
+          eq(schema.message.conversationId, conversation.id),
+          eq(schema.message.direction, "out"),
+          eq(schema.message.text, input.text),
+          gte(schema.message.waTimestamp, cutoff)
+        )
+      )
+      .limit(1);
+    if (twin[0]) return; // ya guardado por Cloud API o por echo previo
+  }
+
+  const inserted = await db
+    .insert(schema.message)
+    .values({
+      id: newId("message"),
+      organizationId: input.organizationId,
+      conversationId: conversation.id,
+      waMessageId,
+      direction: "out",
+      type: messageType,
+      text: input.text,
+      status: "sent",
+      origin: "manual",
+      waTimestamp,
+    })
+    .onConflictDoNothing({ target: [schema.message.waMessageId] })
+    .returning();
+  if (!inserted[0]) return; // duplicado
+
+  const asset = input.media
+    ? await attachMediaAsset(input.organizationId, inserted[0].id, input.media)
+    : null;
+
+  await db
+    .update(schema.conversation)
+    .set({ lastMessageAt: waTimestamp, updatedAt: new Date() })
+    .where(eq(schema.conversation.id, conversation.id));
+
+  const paused = await db
+    .update(schema.conversation)
+    .set({
+      aiEnabled: false,
+      handoffAt: new Date(),
+      handoffReason: "manual_reply",
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(schema.conversation.id, conversation.id),
+        sql`${schema.conversation.handoffAt} is null`
+      )
+    )
+    .returning();
+  if (paused[0]) {
+    console.log(
+      `[messenger] respuesta manual del dueño en ${conversation.id} — IA pausada (manual_reply)`
+    );
+  }
+
+  publish(input.organizationId, {
+    type: "message.new",
+    data: {
+      conversationId: conversation.id,
+      message: serializeMessage(inserted[0], asset),
+    },
+  });
 }
