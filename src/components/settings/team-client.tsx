@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { UserPlus } from "lucide-react";
+import { UserMinus, UserPlus } from "lucide-react";
 import { ContactAvatar } from "@/components/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,7 @@ type Member = {
 
 export function TeamClient() {
   const [members, setMembers] = useState<Member[]>([]);
+  const [canManage, setCanManage] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [tempPassword, setTempPassword] = useState("");
@@ -29,8 +30,9 @@ export function TeamClient() {
   const refetch = useCallback(async () => {
     const res = await fetch("/api/settings/team").catch(() => null);
     if (!res?.ok) return;
-    const data = (await res.json()) as { members: Member[] };
+    const data = (await res.json()) as { members: Member[]; canManage?: boolean };
     setMembers(data.members);
+    setCanManage(data.canManage === true);
   }, []);
 
   useEffect(() => {
@@ -68,6 +70,24 @@ export function TeamClient() {
     setName("");
     setEmail("");
     setTempPassword("");
+    void refetch();
+  }
+
+  async function remove(m: Member) {
+    if (!window.confirm(`¿Quitar a ${m.name} del equipo? Pierde el acceso al instante.`)) return;
+    setError(null);
+    const res = await fetch("/api/settings/team", {
+      method: "DELETE",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ memberId: m.id }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      const data = (await res?.json().catch(() => null)) as {
+        error?: { message?: string };
+      } | null;
+      setError(data?.error?.message ?? "No se pudo quitar al miembro");
+      return;
+    }
     void refetch();
   }
 
@@ -156,6 +176,17 @@ export function TeamClient() {
             <Badge variant={m.role === "owner" ? "default" : "secondary"}>
               {m.role === "owner" ? "Propietario" : "Miembro"}
             </Badge>
+            {canManage && m.role !== "owner" && (
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label={`Quitar a ${m.name} del equipo`}
+                onClick={() => void remove(m)}
+              >
+                <UserMinus className="h-4 w-4" />
+                Quitar
+              </Button>
+            )}
           </div>
         ))}
       </div>

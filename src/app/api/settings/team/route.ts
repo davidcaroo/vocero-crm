@@ -1,10 +1,11 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { apiError, parseBody, withAuth } from "@/lib/api";
 import { getAuth, runInternalSignup } from "@/lib/auth";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
+import { memberRemovalBlock } from "@/server/auth/team";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,7 @@ export const GET = withAuth(async (session) => {
     .innerJoin(schema.user, eq(schema.member.userId, schema.user.id))
     .where(scoped(schema.member.organizationId, session.organizationId));
   return Response.json({
+    canManage: session.role === "owner",
     members: members.map((m) => ({
       id: m.id,
       role: m.role,
@@ -80,4 +82,36 @@ export const POST = withAuth(async (session, req: Request) => {
     .onConflictDoNothing();
 
   return Response.json({ ok: true }, { status: 201 });
+});
+
+const removeSchema = z.object({ memberId: z.string().min(1) });
+
+/**
+ * Quitar del equipo (owner only). Se borra la CUENTA, no solo la membresía:
+ * una instancia es un negocio, así que un usuario sin organización no tiene
+ * a qué entrar. El borrado arrastra sesiones (sale al instante), credenciales
+ * y membresía; en el historial del pipeline queda sin actor (`set null`).
+ */
+export const DELETE = withAuth(async (session, req: Request) => {
+  const body = await parseBody(req, removeSchema);
+  if (!body.ok) return body.response;
+
+  const db = getDb();
+  const rows = await db
+    .select({ userId: schema.member.userId, role: schema.member.role })
+    .from(schema.member)
+    .where(
+      and(
+        scoped(schema.member.organizationId, session.organizationId),
+        eq(schema.member.id, body.data.memberId)
+      )
+    )
+    .limit(1);
+  const target = rows[0];
+  if (!target) return apiError(404, "not_found", "Ese miembro no está en tu equipo");
+  const block = memberRemovalBlock(session, target);
+  if (block) return apiError(block.status, block.code, block.message);
+
+  await db.delete(schema.user).where(eq(schema.user.id, target.userId));
+  return Response.json({ ok: true });
 });
