@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { UserMinus, UserPlus } from "lucide-react";
 import { ContactAvatar } from "@/components/avatar";
 import { Badge } from "@/components/ui/badge";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -20,6 +21,9 @@ type Member = {
 export function TeamClient() {
   const [members, setMembers] = useState<Member[]>([]);
   const [canManage, setCanManage] = useState(false);
+  const [toRemove, setToRemove] = useState<Member | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [tempPassword, setTempPassword] = useState("");
@@ -74,20 +78,22 @@ export function TeamClient() {
   }
 
   async function remove(m: Member) {
-    if (!window.confirm(`¿Quitar a ${m.name} del equipo? Pierde el acceso al instante.`)) return;
-    setError(null);
+    setRemoveError(null);
+    setRemoving(true);
     const res = await fetch("/api/settings/team", {
       method: "DELETE",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ memberId: m.id }),
     }).catch(() => null);
+    setRemoving(false);
     if (!res?.ok) {
       const data = (await res?.json().catch(() => null)) as {
         error?: { message?: string };
       } | null;
-      setError(data?.error?.message ?? "No se pudo quitar al miembro");
+      setRemoveError(data?.error?.message ?? "No se pudo quitar al miembro");
       return;
     }
+    setToRemove(null);
     void refetch();
   }
 
@@ -181,7 +187,10 @@ export function TeamClient() {
                 variant="ghost"
                 size="sm"
                 aria-label={`Quitar a ${m.name} del equipo`}
-                onClick={() => void remove(m)}
+                onClick={() => {
+                  setRemoveError(null);
+                  setToRemove(m);
+                }}
               >
                 <UserMinus className="h-4 w-4" />
                 Quitar
@@ -190,6 +199,25 @@ export function TeamClient() {
           </div>
         ))}
       </div>
+      <ConfirmDialog
+        open={toRemove !== null}
+        title={`¿Quitar a ${toRemove?.name ?? ""} del equipo?`}
+        description={
+          <>
+            <p>
+              Pierde el acceso al instante y se borra su cuenta (
+              <span className="font-medium text-foreground">{toRemove?.email}</span>).
+              Lo que hizo en el pipeline se conserva.
+            </p>
+            {removeError && <p className="mt-2 text-destructive">{removeError}</p>}
+          </>
+        }
+        confirmLabel="Quitar del equipo"
+        destructive
+        busy={removing}
+        onConfirm={() => toRemove && void remove(toRemove)}
+        onCancel={() => setToRemove(null)}
+      />
     </div>
   );
 }
