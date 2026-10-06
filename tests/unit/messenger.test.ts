@@ -102,6 +102,8 @@ describe("017 · normalizeMetaPagePayload (qué entra y qué se descarta)", () =
       timestamp: "1770000123",
       profileName: null,
       threadRef: null,
+      isEcho: false,
+      attachmentUrl: null,
     });
   });
 
@@ -136,7 +138,7 @@ describe("017 · normalizeMetaPagePayload (qué entra y qué se descarta)", () =
     expect(sticker?.type).toBe("sticker");
   });
 
-  it("los echos (lo que mandó la página), los acuses y los postbacks NO son mensajes", () => {
+  it("el echo sale marcado con el contacto como destinatario; acuses y postbacks NO son mensajes", () => {
     const events = normalizeMetaPagePayload(
       metaWebhook([
         { sender: { id: PAGE }, recipient: { id: PSID }, message: { mid: "m_echo", text: "Gracias", is_echo: true } },
@@ -145,7 +147,8 @@ describe("017 · normalizeMetaPagePayload (qué entra y qué se descarta)", () =
         { sender: { id: PSID }, postback: { title: "Empezar", payload: "GET_STARTED" } },
       ])
     );
-    expect(events).toEqual([]);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ psid: PSID, messageId: "m_echo", isEcho: true });
   });
 
   it("lo que no es un webhook de página se ignora entero", () => {

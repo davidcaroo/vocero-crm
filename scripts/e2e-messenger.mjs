@@ -241,6 +241,14 @@ async function main() {
   const msgsOut = await api(`/api/conversations/${convMeta?.id}/messages`);
   const out = (msgsOut.json?.messages ?? []).find((m) => m.direction === "out");
   ok("el saliente queda como 'sent' (Messenger no manda acuses)", out?.status === "sent", out?.status);
+  // Meta devuelve el echo de lo que Vocero acaba de enviar: no debe duplicarlo.
+  await webhook(
+    metaEvent([{ sender: { id: PAGE }, recipient: { id: PSID_META }, timestamp: Date.now(), message: { mid: `m_echo_api`, text: "Sí, a toda la zona metropolitana.", is_echo: true } }])
+  );
+  await sleep(800);
+  const trasEcho = await api(`/api/conversations/${convMeta?.id}/messages`);
+  const copias = (trasEcho.json?.messages ?? []).filter((m) => m.text === "Sí, a toda la zona metropolitana.");
+  ok("el echo de un envío propio NO lo duplica como 'Celular'", copias.length === 1, `copias=${copias.length}`);
 
   console.log("\n== Lo que Messenger no admite falla claro ==");
   const loc = await api(`/api/conversations/${convMeta?.id}/messages`, {

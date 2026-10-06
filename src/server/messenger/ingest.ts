@@ -1,4 +1,4 @@
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { publish } from "@/server/events/bus";
@@ -422,26 +422,32 @@ async function ingestFbManualEcho(input: {
   const waMessageId = `fb_${input.messageId}`;
   const messageType = input.media?.kind ?? input.type;
 
-  // Dedup por texto+timestamp: Meta emite echo también para mensajes que
-  // envió Vocero por Cloud API. Sin esto, cada respuesta del bot aparece
-  // duplicada (una "IA", otra "Celular").
-  if (input.text) {
-    const cutoff = new Date(waTimestamp.getTime() - 5 * 60 * 1000);
-    const twin = await db
-      .select({ id: schema.message.id })
-      .from(schema.message)
-      .where(
-        and(
-          eq(schema.message.organizationId, input.organizationId),
-          eq(schema.message.conversationId, conversation.id),
-          eq(schema.message.direction, "out"),
-          eq(schema.message.text, input.text),
-          gte(schema.message.waTimestamp, cutoff)
+  // Meta emite echo también de lo que envió Vocero por API. Sin este check,
+  // cada respuesta aparece duplicada (una "IA"/operador, otra "Celular").
+  // El envío desde Vocero guarda el mid crudo y sin `waTimestamp`: se casa
+  // por mid exacto (cubre adjuntos) y, si no, por texto en los últimos 5 min.
+  const cutoff = new Date(waTimestamp.getTime() - 5 * 60 * 1000);
+  const twin = await db
+    .select({ id: schema.message.id })
+    .from(schema.message)
+    .where(
+      and(
+        eq(schema.message.organizationId, input.organizationId),
+        eq(schema.message.conversationId, conversation.id),
+        eq(schema.message.direction, "out"),
+        or(
+          eq(schema.message.waMessageId, input.messageId),
+          input.text
+            ? and(
+                eq(schema.message.text, input.text),
+                sql`coalesce(${schema.message.waTimestamp}, ${schema.message.createdAt}) >= ${cutoff}`
+              )
+            : undefined
         )
       )
-      .limit(1);
-    if (twin[0]) return; // ya guardado por Cloud API o por echo previo
-  }
+    )
+    .limit(1);
+  if (twin[0]) return; // ya guardado por el envío de Vocero o por echo previo
 
   const inserted = await db
     .insert(schema.message)
