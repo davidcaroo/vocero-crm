@@ -127,6 +127,11 @@ export async function fetchMessengerProfileName(
       .trim();
     return full || res.name?.trim() || null;
   } catch (err) {
+    // Sin "Business Asset User Profile Access" (App Review) Meta niega el
+    // perfil de quien no tiene rol en la app. La conversación de la página sí
+    // trae el nombre de los participantes con el permiso que ya hay.
+    const fromThread = await nameFromConversation(credentials, psid);
+    if (fromThread) return fromThread;
     // Sin nombre el contacto queda como "Contacto de Messenger"; el código de
     // Meta dice por qué (token, permiso, perfil privado). Nunca el token.
     const e = err as { status?: number; code?: number | null; message?: string };
@@ -134,6 +139,25 @@ export async function fetchMessengerProfileName(
       `[messenger] no se pudo leer el nombre del PSID ${psid}: ` +
         `${e.status ?? "?"}/${e.code ?? "?"} ${e.message ?? ""}`
     );
+    return null;
+  }
+}
+
+async function nameFromConversation(
+  credentials: MessengerCredentials,
+  psid: string
+): Promise<string | null> {
+  if (!credentials.pageId) return null;
+  try {
+    const res = await graphRequest<{
+      data?: Array<{ participants?: { data?: Array<{ id?: string; name?: string }> } }>;
+    }>(
+      `${credentials.pageId}/conversations?platform=messenger&user_id=${encodeURIComponent(psid)}&fields=participants`,
+      { token: credentials.token }
+    );
+    const who = res.data?.[0]?.participants?.data?.find((p) => p.id === psid);
+    return who?.name?.trim() || null;
+  } catch {
     return null;
   }
 }

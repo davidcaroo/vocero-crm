@@ -206,6 +206,13 @@ async function main() {
   await flaky(2);
   const convFlaky2 = await waitForConversation((c) => c.preview?.includes(`flaky 2 ${MARCA}`));
   ok("el siguiente mensaje recupera el nombre de perfil", convFlaky2?.contact?.name === "Cliente de Messenger", convFlaky2?.contact?.name);
+
+  // Sin acceso al perfil (persona sin rol en la app, sin App Review), el
+  // nombre sale de la conversación de la página.
+  const PSID_SIN = `psid-sinperfil-${RUN}`;
+  await webhook(metaEvent([{ sender: { id: PSID_SIN }, recipient: { id: PAGE }, timestamp: Date.now(), message: { mid: `m_${PSID_SIN}_1`, text: `sinperfil ${MARCA}` } }]));
+  const convSin = await waitForConversation((c) => c.preview?.includes(`sinperfil ${MARCA}`));
+  ok("perfil negado → el nombre sale de la conversación de la página", convSin?.contact?.name === "Persona Sin Rol", convSin?.contact?.name);
   ok("la ventana de 24 h abre con el entrante", convMeta?.windowOpen === true);
 
   console.log("\n== Idempotencia y ruido (Meta) ==");

@@ -128,6 +128,13 @@ export async function GET(req: Request, ctx: Params) {
   if (path.length === 1 && fields.includes("first_name")) {
     // Un PSID `psid-flaky-*` falla la PRIMERA consulta (token caído, permiso):
     // la ingesta debe reintentar con el siguiente mensaje.
+    // `psid-sinperfil-*`: Meta nunca da su perfil (código 100).
+    if (path[0]!.startsWith("psid-sinperfil-")) {
+      return Response.json(
+        { error: { message: "mock: Unsupported get request", type: "GraphMethodException", code: 100 } },
+        { status: 400 }
+      );
+    }
     if (path[0]!.startsWith("psid-flaky-") && !flakyProfiles.has(path[0]!)) {
       flakyProfiles.add(path[0]!);
       return Response.json(
@@ -139,6 +146,18 @@ export async function GET(req: Request, ctx: Params) {
       id: path[0],
       first_name: "Cliente",
       last_name: "de Messenger",
+    });
+  }
+
+  // GET {pageId}/conversations?user_id={psid}&fields=participants → respaldo
+  // del nombre cuando Meta niega el perfil (persona sin rol en la app).
+  if (path.length === 2 && path[1] === "conversations") {
+    const psid = new URL(req.url).searchParams.get("user_id") ?? "";
+    if (psid.startsWith("psid-flaky-")) {
+      return Response.json({ error: { message: "mock: caído", code: 2 } }, { status: 500 });
+    }
+    return Response.json({
+      data: [{ participants: { data: [{ id: psid, name: "Persona Sin Rol" }, { id: path[0], name: "Página" }] } }],
     });
   }
 
