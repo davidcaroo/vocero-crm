@@ -317,6 +317,6 @@ function displayFallback(resolved: ResolvedIdentity): string {
  * Respaldo para los canales cuyo webhook no trae nombre: nunca el IGSID ni el
  * PSID crudos, que en la bandeja no le dicen nada al operador.
  */
-function channelFallback(channel: Channel): string {
+export function channelFallback(channel: Channel): string {
   return `Contacto de ${CHANNEL_LABEL[channel] ?? channel}`;
 }

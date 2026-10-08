@@ -126,7 +126,14 @@ export async function fetchMessengerProfileName(
       .join(" ")
       .trim();
     return full || res.name?.trim() || null;
-  } catch {
+  } catch (err) {
+    // Sin nombre el contacto queda como "Contacto de Messenger"; el código de
+    // Meta dice por qué (token, permiso, perfil privado). Nunca el token.
+    const e = err as { status?: number; code?: number | null; message?: string };
+    console.warn(
+      `[messenger] no se pudo leer el nombre del PSID ${psid}: ` +
+        `${e.status ?? "?"}/${e.code ?? "?"} ${e.message ?? ""}`
+    );
     return null;
   }
 }

@@ -11,6 +11,8 @@ import {
  * cuando META_GRAPH_BASE_URL = <app>/api/dev/wa-mock/graph — el código de
  * producción no sabe que habla con un mock.
  */
+const flakyProfiles = new Set<string>();
+
 export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ path: string[] }> };
@@ -124,6 +126,15 @@ export async function GET(req: Request, ctx: Params) {
   // por Messenger (la ingesta lo consulta la primera vez que ve un PSID).
   const fields = new URL(req.url).searchParams.get("fields") ?? "";
   if (path.length === 1 && fields.includes("first_name")) {
+    // Un PSID `psid-flaky-*` falla la PRIMERA consulta (token caído, permiso):
+    // la ingesta debe reintentar con el siguiente mensaje.
+    if (path[0]!.startsWith("psid-flaky-") && !flakyProfiles.has(path[0]!)) {
+      flakyProfiles.add(path[0]!);
+      return Response.json(
+        { error: { message: "mock: perfil no disponible", type: "OAuthException", code: 190 } },
+        { status: 400 }
+      );
+    }
     return Response.json({
       id: path[0],
       first_name: "Cliente",

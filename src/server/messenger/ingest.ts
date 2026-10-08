@@ -3,6 +3,7 @@ import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { publish } from "@/server/events/bus";
 import {
+  channelFallback,
   FB_PREFIX,
   getOrCreateContactByIdentity,
 } from "@/server/inbox/identity";
@@ -218,12 +219,17 @@ function resolveType(
   return ATTACHMENT_TYPE[attachment.type ?? ""] ?? "unsupported";
 }
 
-async function contactExists(
+/**
+ * ¿Hay que pedirle el nombre a Meta? Sí si el contacto no existe o si quedó
+ * con el nombre genérico (la consulta falló la primera vez). Devuelve también
+ * el id para corregir ese nombre genérico sin pisar uno editado a mano.
+ */
+async function nameLookup(
   organizationId: string,
   identity: string
-): Promise<boolean> {
+): Promise<{ needed: boolean; contactId: string | null }> {
   const rows = await getDb()
-    .select({ id: schema.contact.id })
+    .select({ id: schema.contact.id, name: schema.contact.name })
     .from(schema.contact)
     .where(
       and(
@@ -233,7 +239,9 @@ async function contactExists(
       )
     )
     .limit(1);
-  return rows.length > 0;
+  const row = rows[0];
+  if (!row) return { needed: true, contactId: null };
+  return { needed: row.name === channelFallback("messenger"), contactId: row.id };
 }
 
 export async function processMetaPagePayload(payload: unknown): Promise<void> {
@@ -311,11 +319,24 @@ async function ingestAll(
     // contacto ya existe y el nombre que tenga (o el que editó el operador)
     // manda. Consultarlo en cada mensaje sería un viaje al proveedor por
     // renglón.
-    const profileName =
-      evt.profileName ??
-      ((await contactExists(creds.organizationId, identity))
-        ? null
-        : await fetchMessengerProfileName(creds, evt.psid));
+    let profileName = evt.profileName;
+    if (!profileName) {
+      const lookup = await nameLookup(creds.organizationId, identity);
+      if (lookup.needed) {
+        profileName = await fetchMessengerProfileName(creds, evt.psid);
+        if (profileName && lookup.contactId) {
+          await getDb()
+            .update(schema.contact)
+            .set({ name: profileName, updatedAt: new Date() })
+            .where(
+              and(
+                eq(schema.contact.id, lookup.contactId),
+                eq(schema.contact.name, channelFallback("messenger"))
+              )
+            );
+        }
+      }
+    }
 
     await ingestInboundMessage({
       organizationId: creds.organizationId,

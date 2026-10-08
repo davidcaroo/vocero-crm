@@ -194,6 +194,18 @@ async function main() {
     convMeta?.contact?.name
   );
   ok("el contacto no tiene teléfono", convMeta?.contact?.phone == null);
+
+  // Si Graph falla la primera vez, el contacto queda genérico y el siguiente
+  // mensaje vuelve a pedir el nombre (no se queda "Contacto de Messenger").
+  const PSID_FLAKY = `psid-flaky-${RUN}`;
+  const flaky = (n) =>
+    webhook(metaEvent([{ sender: { id: PSID_FLAKY }, recipient: { id: PAGE }, timestamp: Date.now(), message: { mid: `m_${PSID_FLAKY}_${n}`, text: `flaky ${n} ${MARCA}` } }]));
+  await flaky(1);
+  const convFlaky1 = await waitForConversation((c) => c.preview?.includes(`flaky 1 ${MARCA}`));
+  ok("Graph caído → nombre genérico, el mensaje entra igual", convFlaky1?.contact?.name === "Contacto de Messenger", convFlaky1?.contact?.name);
+  await flaky(2);
+  const convFlaky2 = await waitForConversation((c) => c.preview?.includes(`flaky 2 ${MARCA}`));
+  ok("el siguiente mensaje recupera el nombre de perfil", convFlaky2?.contact?.name === "Cliente de Messenger", convFlaky2?.contact?.name);
   ok("la ventana de 24 h abre con el entrante", convMeta?.windowOpen === true);
 
   console.log("\n== Idempotencia y ruido (Meta) ==");
