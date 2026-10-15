@@ -17,7 +17,8 @@ export const dynamic = "force-dynamic";
 const schema = z.object({
   phoneNumberId: z.string().min(1),
   /** wa_id del lead destinatario. */
-  to: z.string().min(5),
+  // Omitido: echo a un lead solo-BSUID, como lo manda Meta (sin `to`).
+  to: z.string().min(5).optional(),
   type: z.string().optional(),
   text: z.string().optional(),
   waMessageId: z.string().optional(),

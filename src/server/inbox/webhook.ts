@@ -84,6 +84,8 @@ export type WebhookMessage = {
   from_user_id?: string;
   /** Destinatario — presente en echoes de coexistence (008): el wa_id del lead. */
   to?: string;
+  /** BSUID del destinatario en echoes cuando el lead no expone teléfono. */
+  to_user_id?: string;
   id: string;
   timestamp: string;
   type: string;

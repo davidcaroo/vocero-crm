@@ -165,8 +165,8 @@ export function buildInboundPayload(input: {
 export function buildEchoPayload(input: {
   wabaId: string;
   phoneNumberId: string;
-  /** wa_id del LEAD destinatario. */
-  to: string;
+  /** wa_id del LEAD destinatario. Sin él, echo a un lead solo-BSUID. */
+  to?: string;
   /** Número del negocio (remitente del echo). */
   from?: string;
   type?: string;
@@ -182,8 +182,8 @@ export function buildEchoPayload(input: {
     timestamp: String(input.timestamp ?? Math.floor(Date.now() / 1000)),
     type,
     from: input.from ?? "5215500000000",
-    to: input.to,
   };
+  if (input.to) message.to = input.to;
   applyMockContent(message, type, input);
 
   return {

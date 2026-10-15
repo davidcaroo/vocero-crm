@@ -1009,6 +1009,36 @@ async function main() {
     msgs2.filter((m) => m.text === "te contesto yo, dame un minuto").length === 1
   );
 
+  // Lead solo-BSUID: Meta manda el echo SIN `to`; el BSUID viene dentro del
+  // wamid (base64 de `<len><destinatario><len><id>`), como en producción.
+  const BSUID = "CO.98765432101234567";
+  await api("/api/dev/wa-mock/inbound", {
+    method: "POST",
+    body: JSON.stringify({ phoneNumberId: PN, fromUserId: BSUID, name: "Lead BSUID", text: "soy transportadora", waMessageId: "wamid.e2e.008.bsuid.in" }),
+  });
+  await sleep(1200);
+  const convB = ((await api("/api/conversations")).json?.conversations ?? []).find((c) => c.contact.name === "Lead BSUID");
+  ok("conversación del lead solo-BSUID creada", Boolean(convB));
+  const wamidB =
+    "wamid." +
+    Buffer.concat([
+      Buffer.from([0x1c, 0x18, BSUID.length]),
+      Buffer.from(BSUID),
+      Buffer.from([0x15, 0x14, 0x00, 0x11, 0x18, 0x16]),
+      Buffer.from("3EB0E2E0BSUID0ECHO0001"),
+    ]).toString("base64");
+  await api("/api/dev/wa-mock/echo", {
+    method: "POST",
+    body: JSON.stringify({ phoneNumberId: PN, text: "le respondo desde el PC", waMessageId: wamidB }),
+  });
+  await sleep(900);
+  const msgsB = (await api(`/api/conversations/${convB?.id}/messages`)).json?.messages ?? [];
+  ok(
+    "echo sin `to` a un lead solo-BSUID cae en SU conversación",
+    msgsB.some((m) => m.text === "le respondo desde el PC" && m.origin === "manual"),
+    JSON.stringify(msgsB.map((m) => m.text))
+  );
+
   // Variante defensiva: echoes bajo la clave `messages`.
   await api("/api/dev/wa-mock/echo", {
     method: "POST",

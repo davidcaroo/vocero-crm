@@ -12,6 +12,7 @@ import type {
   WebhookValue,
 } from "@/server/inbox/webhook";
 import {
+  BSUID_PREFIX,
   getOrCreateContactByIdentity,
   resolveIdentity,
   type ResolvedIdentity,
@@ -301,12 +302,16 @@ export async function processEchoesValue(value: WebhookValue): Promise<void> {
   const echoes = value.message_echoes ?? value.messages ?? [];
   for (const echo of echoes) {
     if (!SUPPORTED_TYPES.has(echo.type)) continue;
-    if (!echo.to) {
-      console.warn(`[webhook] echo ${echo.id} sin destinatario: descartado`);
+    const recipient = echoRecipient(echo);
+    if (!recipient) {
+      // Solo las llaves: nunca el contenido del mensaje.
+      console.warn(
+        `[webhook] echo ${echo.id} sin destinatario (llaves: ${Object.keys(echo).join(",")}): descartado`
+      );
       continue;
     }
     try {
-      await ingestManualEcho(credentials.organizationId, echo);
+      await ingestManualEcho(credentials.organizationId, echo, recipient);
     } catch (err) {
       // Un echo malformado jamás tumba el webhook (edge case del spec).
       console.error(`[webhook] error procesando echo ${echo.id}:`, err);
@@ -314,17 +319,36 @@ export async function processEchoesValue(value: WebhookValue): Promise<void> {
   }
 }
 
+/**
+ * A quién iba el echo. Con teléfono viene en `to`. Con un lead que Meta ya
+ * identifica solo por BSUID, el echo llega SIN `to` (visto en producción,
+ * 2026-10-15) y el payload no documenta otro campo: el BSUID va dentro del
+ * propio wamid, que es base64 de `<destinatario><id>`. Se intenta `to_user_id`
+ * por si Meta lo agrega, y si no, se lee del wamid.
+ */
+export function echoRecipient(
+  echo: WebhookMessage
+): { phone: string } | { bsuid: string } | null {
+  if (echo.to) return { phone: echo.to };
+  if (echo.to_user_id) return { bsuid: echo.to_user_id };
+  const raw = echo.id.startsWith("wamid.") ? echo.id.slice(6) : echo.id;
+  const decoded = Buffer.from(raw, "base64").toString("latin1");
+  const bsuid = decoded.match(/[A-Z]{2}\.\d{6,}/)?.[0];
+  return bsuid ? { bsuid } : null;
+}
+
 async function ingestManualEcho(
   organizationId: string,
-  echo: WebhookMessage
+  echo: WebhookMessage,
+  recipient: { phone: string } | { bsuid: string }
 ): Promise<void> {
   const db = getDb();
-  const identity = normalizeMx(echo.to!);
+  const phone = "phone" in recipient ? normalizeMx(recipient.phone) : null;
 
   const { contact } = await getOrCreateContactByIdentity(organizationId, {
-    identity,
-    phone: identity,
-    waUserId: null,
+    identity: phone ?? `${BSUID_PREFIX}${"bsuid" in recipient ? recipient.bsuid : ""}`,
+    phone,
+    waUserId: "bsuid" in recipient ? recipient.bsuid : null,
     profileName: null,
   });
   const conversation = await getOrCreateConversation(organizationId, contact.id);

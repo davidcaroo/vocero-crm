@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mediaInputFrom } from "@/server/inbox/ingest";
+import { echoRecipient, mediaInputFrom } from "@/server/inbox/ingest";
 import type { WebhookMessage } from "@/server/inbox/webhook";
 
 /**
@@ -80,5 +80,27 @@ describe("mediaInputFrom (008)", () => {
   it("texto plano → null", () => {
     const msg: WebhookMessage = { ...base, type: "text", text: { body: "hola" } };
     expect(mediaInputFrom(msg)).toBeNull();
+  });
+});
+
+describe("echoRecipient (echo a lead solo-BSUID)", () => {
+  const wamid = (dest: string) =>
+    "wamid." +
+    Buffer.concat([
+      Buffer.from([0x1c, 0x18, dest.length]),
+      Buffer.from(dest),
+      Buffer.from([0x15, 0x14, 0x00, 0x11, 0x18, 0x16]),
+      Buffer.from("3EB0A2829FCB65C1F58F51"),
+    ]).toString("base64");
+  const base = { timestamp: "1", type: "text" };
+
+  it("con `to` usa el teléfono", () => {
+    expect(echoRecipient({ ...base, id: "wamid.x", to: "573001112233" })).toEqual({ phone: "573001112233" });
+  });
+  it("sin `to` lee el BSUID del wamid", () => {
+    expect(echoRecipient({ ...base, id: wamid("CO.28451931371170168") })).toEqual({ bsuid: "CO.28451931371170168" });
+  });
+  it("wamid de un teléfono sin `to` → null (no inventa destinatario)", () => {
+    expect(echoRecipient({ ...base, id: wamid("573001112233") })).toBeNull();
   });
 });
