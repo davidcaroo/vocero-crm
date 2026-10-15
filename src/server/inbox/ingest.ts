@@ -400,6 +400,7 @@ async function ingestManualEcho(
     .returning();
   const message = inserted[0];
   if (!message) return; // duplicado
+  console.log(`[webhook] echo manual guardado en ${conversation.id} (${echo.type})`);
 
   const mediaInput = mediaInputFrom(echo);
   const asset = mediaInput

@@ -45,7 +45,14 @@ export async function applyStatusUpdate(
     )
     .limit(1);
   const msg = rows[0];
-  if (!msg) return;
+  if (!msg) {
+    // Un estado de un mensaje que el CRM nunca vio: lo mandó otro canal del
+    // mismo número (p. ej. la bandeja de Meta Business Suite) sin echo.
+    console.log(
+      `[webhook] estado '${next}' de un mensaje que el CRM no tiene (…${status.id.slice(-10)})`
+    );
+    return;
+  }
   if (!isUpgrade(msg.status, next)) return;
 
   const failure = status.errors?.[0];
