@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  describeMetaError,
   purchaseCustomData,
   toConversionActivityRow,
 } from "@/server/attribution/conversions";
@@ -103,5 +104,30 @@ describe("guardarraíles del reporte", () => {
     // la mantendría abierta mientras Meta piensa.
     const txEnd = gate.indexOf("  });");
     expect(gate.indexOf("reportStageChange(", txEnd)).toBeGreaterThan(txEnd);
+  });
+});
+
+describe("reintento y motivo del fallo", () => {
+  const source = readFileSync("src/server/attribution/conversions.ts", "utf8");
+
+  it("solo un evento FALLIDO se reintenta (un enviado nunca se repite)", () => {
+    expect(source).toContain('eq(schema.conversionEvent.status, "failed")');
+  });
+
+  it("guarda el motivo real de Meta, no solo 'Invalid parameter'", () => {
+    const err = Object.assign(new Error("Invalid parameter"), {
+      details: {
+        error: {
+          code: 100,
+          error_subcode: 2804087,
+          error_user_msg: "El parámetro ctwa_clid no es válido.",
+          fbtrace_id: "AbC",
+        },
+      },
+    });
+    expect(describeMetaError(err)).toBe(
+      "Invalid parameter [100/2804087] — El parámetro ctwa_clid no es válido. (fbtrace AbC)"
+    );
+    expect(describeMetaError(new Error("red caída"))).toBe("red caída");
   });
 });

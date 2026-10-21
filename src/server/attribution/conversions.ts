@@ -67,7 +67,24 @@ export async function emitConversion(
       })
       .returning();
 
-    const event = inserted[0];
+    // Uno fallido no cuenta como enviado: Meta no lo aceptó, así que volver a
+    // mover el lead lo reintenta (sin esto, un error se quedaba para siempre).
+    const event =
+      inserted[0] ??
+      (
+        await db
+          .update(schema.conversionEvent)
+          .set({ status: "pending", error: null })
+          .where(
+            and(
+              eq(schema.conversionEvent.organizationId, organizationId),
+              eq(schema.conversionEvent.conversationId, conversationId),
+              eq(schema.conversionEvent.eventName, eventName),
+              eq(schema.conversionEvent.status, "failed")
+            )
+          )
+          .returning()
+      )[0];
     if (!event) return "dedup";
 
     const attribution = await getAttributionForConversation(
@@ -118,11 +135,11 @@ export async function emitConversion(
         .set({
           status: "failed",
           attributionId: attribution.id,
-          error: err instanceof Error ? err.message : String(err),
+          error: describeMetaError(err),
         })
         .where(eq(schema.conversionEvent.id, event.id));
       console.warn(
-        `[capi] fallo al reportar ${eventName} de ${conversationId}: ${err}`
+        `[capi] fallo al reportar ${eventName} de ${conversationId}: ${describeMetaError(err)}`
       );
       return "failed";
     }
@@ -322,4 +339,19 @@ export async function listConversionActivity(
     .limit(Math.min(Math.max(limit, 1), ACTIVITY_MAX_LIMIT));
 
   return rows.map(toConversionActivityRow);
+}
+
+/**
+ * El `message` de Meta casi siempre es "Invalid parameter": el motivo real
+ * viene en `error_user_msg` y `error_subcode`. Se guarda todo para que la
+ * Actividad diga qué parámetro falla.
+ */
+export function describeMetaError(err: unknown): string {
+  if (!(err instanceof Error)) return String(err);
+  const e = (err as { details?: { error?: Record<string, unknown> } }).details?.error;
+  if (!e) return err.message;
+  const codes = [e.code, e.error_subcode].filter((c) => c != null).join("/");
+  const user = typeof e.error_user_msg === "string" ? ` — ${e.error_user_msg}` : "";
+  const trace = typeof e.fbtrace_id === "string" ? ` (fbtrace ${e.fbtrace_id})` : "";
+  return `${err.message}${codes ? ` [${codes}]` : ""}${user}${trace}`;
 }
