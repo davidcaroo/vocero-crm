@@ -11,6 +11,7 @@ import {
   stageBelongsToOrg,
 } from "@/server/attribution/settings";
 import { getCredentialsByOrg } from "@/server/whatsapp/credentials";
+import { reportarCalificadosPendientes } from "@/server/attribution/conversions";
 
 export const dynamic = "force-dynamic";
 
@@ -76,7 +77,10 @@ export const PUT = withAuth(async (session, req: Request) => {
     token,
     qualifiedStageId,
   });
-  return Response.json({ ok: true });
+  // Los leads que ya estaban calificados antes de conectar (o corregir) el
+  // dataset no volverían a moverse: se reportan ahora, una sola vez.
+  const reportados = await reportarCalificadosPendientes(session.organizationId);
+  return Response.json({ ok: true, reportados });
 });
 
 export const DELETE = withAuth(async (session) => {

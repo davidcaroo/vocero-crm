@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
@@ -194,9 +194,18 @@ export async function reportStageChange(input: {
 
   try {
     const settings = await getCapiSettings(input.organizationId);
+    // Calificado = entrar a la etapa elegida o a una abierta POSTERIOR (un lead
+    // que salta de "Nuevo" a "Interesado" también es una empresa calificada).
+    // El dedup por conversación+evento garantiza un solo envío.
     const isQualified =
       settings?.qualifiedStageId != null &&
-      settings.qualifiedStageId === input.toStageId;
+      (settings.qualifiedStageId === input.toStageId ||
+        (input.toStageKind === "open" &&
+          (await etapaPosterior(
+            input.organizationId,
+            settings.qualifiedStageId,
+            input.toStageId
+          ))));
     const isWon = input.toStageKind === "won";
     if (!isQualified && !isWon) return;
 
@@ -253,6 +262,93 @@ export async function reportStageChange(input: {
   } catch (err) {
     console.warn(`[capi] reportStageChange(${input.leadId}) falló: ${err}`);
   }
+}
+
+/** ¿`toStageId` va después de la etapa calificada en el pipeline? */
+async function etapaPosterior(
+  organizationId: string,
+  qualifiedStageId: string,
+  toStageId: string
+): Promise<boolean> {
+  const rows = await getDb()
+    .select({ id: schema.pipelineStage.id, position: schema.pipelineStage.position })
+    .from(schema.pipelineStage)
+    .where(scoped(schema.pipelineStage.organizationId, organizationId));
+  const pos = (id: string) => rows.find((r) => r.id === id)?.position;
+  const q = pos(qualifiedStageId);
+  const t = pos(toStageId);
+  return q !== undefined && t !== undefined && t > q;
+}
+
+/** Meta solo atribuye clics recientes: más viejo que esto, ni se intenta. */
+export const VENTANA_CLIC_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Reporta `QualifiedLead` de los leads de anuncio que YA están en la etapa
+ * calificada o en una abierta posterior y cuyo clic sigue vigente. Para
+ * cuando se conecta (o se corrige) el dataset con leads ya calificados:
+ * ningún movimiento futuro los reportaría. Los ya enviados no se repiten
+ * (dedup) y los fallidos se reintentan.
+ */
+export async function reportarCalificadosPendientes(
+  organizationId: string
+): Promise<Record<string, number>> {
+  const cuenta: Record<string, number> = {};
+  if (!atribucionEnabled()) return cuenta;
+  const settings = await getCapiSettings(organizationId);
+  if (!settings?.qualifiedStageId) return cuenta;
+
+  const db = getDb();
+  const [q] = await db
+    .select({ position: schema.pipelineStage.position })
+    .from(schema.pipelineStage)
+    .where(
+      scoped(
+        schema.pipelineStage.organizationId,
+        organizationId,
+        eq(schema.pipelineStage.id, settings.qualifiedStageId)
+      )
+    )
+    .limit(1);
+  if (!q) return cuenta;
+
+  const desde = new Date(Date.now() - VENTANA_CLIC_MS);
+  const rows = await db
+    .select({ conversationId: schema.conversation.id })
+    .from(schema.lead)
+    .innerJoin(schema.pipelineStage, eq(schema.pipelineStage.id, schema.lead.stageId))
+    .innerJoin(
+      schema.conversation,
+      and(
+        eq(schema.conversation.organizationId, schema.lead.organizationId),
+        eq(schema.conversation.contactId, schema.lead.contactId),
+        eq(schema.conversation.isTest, false)
+      )
+    )
+    .innerJoin(
+      schema.adAttribution,
+      eq(schema.adAttribution.conversationId, schema.conversation.id)
+    )
+    .where(
+      scoped(
+        schema.lead.organizationId,
+        organizationId,
+        and(
+          eq(schema.pipelineStage.kind, "open"),
+          gte(schema.pipelineStage.position, q.position),
+          isNotNull(schema.adAttribution.ctwaClid),
+          gte(schema.adAttribution.createdAt, desde)
+        )
+      )
+    );
+
+  for (const r of rows) {
+    const res = await emitConversion(organizationId, r.conversationId, QUALIFIED_EVENT, {
+      lead_stage: "qualified",
+    });
+    cuenta[res] = (cuenta[res] ?? 0) + 1;
+  }
+  return cuenta;
 }
 
 /* ---------------- Actividad reciente (solo lectura) ---------------- */

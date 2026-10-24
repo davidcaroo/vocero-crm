@@ -2547,6 +2547,43 @@ async function atribucionChecks() {
     `${califsDeEste.length} filas`
   );
 
+  // Leads YA calificados antes de conectar/corregir el dataset, y etapas
+  // posteriores a la calificada (un salto directo a "Interesado").
+  const abiertas = board0.stages.filter((s) => s.kind === "open");
+  const etapaMedia = abiertas[1];
+  const leadDeAnuncio = async (n, clid) => {
+    const nombre = nom(`Lead backfill ${n}`);
+    await api("/api/dev/wa-mock/inbound", {
+      method: "POST",
+      body: JSON.stringify({ phoneNumberId: PN, from: tel(`7${n}`), name: nombre, text: "vengo del anuncio", ctwaClid: clid, waMessageId: `wamid.e2e.016.bf.${SUF}.${n}` }),
+    });
+    await sleep(1200);
+    const b = (await api("/api/pipeline/board")).json;
+    return { nombre, lead: b.leads.find((l) => l.contact.name === nombre) };
+  };
+  const calificadosDe = async (nombre) =>
+    ((await api("/api/settings/capi/events")).json?.events ?? []).filter(
+      (e) => e.eventName === "QualifiedLead" && e.contactName === nombre && e.status === "sent"
+    ).length;
+
+  if (etapaMedia && etapaMedia.id !== etapaCalificado.id) {
+    // E está en una etapa que HOY no es la calificada: no se reporta…
+    const E = await leadDeAnuncio(1, `clid-bf-e-${SUF}`);
+    await api(`/api/pipeline/leads/${E.lead.id}`, { method: "PATCH", body: JSON.stringify({ stageId: etapaMedia.id }) });
+    await sleep(800);
+    ok("un lead en una etapa anterior a la calificada no se reporta", (await calificadosDe(E.nombre)) === 0);
+    // …hasta que se guarda el dataset con esa etapa como calificada: se reporta solo.
+    const re = await api("/api/settings/capi", { method: "PUT", body: JSON.stringify({ datasetId: "ds-e2e", qualifiedStageId: etapaMedia.id }) });
+    ok("guardar el dataset reporta los leads que ya estaban calificados", (await calificadosDe(E.nombre)) === 1, JSON.stringify(re.json?.reportados));
+    ok("y no repite los ya enviados", califsDeEste.length === 1 && (await api("/api/settings/capi/events")).json.events.filter((e) => e.eventName === "QualifiedLead" && e.contactName === NOMBRE_AD).length === 1);
+    // D salta directo a una etapa POSTERIOR a la calificada: también cuenta.
+    const D = await leadDeAnuncio(2, `clid-bf-d-${SUF}`);
+    await api(`/api/pipeline/leads/${D.lead.id}`, { method: "PATCH", body: JSON.stringify({ stageId: etapaCalificado.id }) });
+    await sleep(800);
+    ok("pasar a una etapa posterior a la calificada reporta QualifiedLead", (await calificadosDe(D.nombre)) === 1);
+    await api("/api/settings/capi", { method: "PUT", body: JSON.stringify({ datasetId: "ds-e2e", qualifiedStageId: etapaCalificado.id }) });
+  }
+
   /* ---------------- US5: la venta ---------------- */
 
   console.log("\n== 016: la venta (US5) ==");

@@ -70,6 +70,7 @@ export function AdsClient() {
   const [qualifiedStageId, setQualifiedStageId] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [reportados, setReportados] = useState<Record<string, number>>({});
   const [error, setError] = useState<string | null>(null);
 
   const loadActivity = useCallback(async () => {
@@ -121,8 +122,13 @@ export function AdsClient() {
       setError(body?.error?.message ?? "No se pudo guardar");
       return;
     }
+    const ok = (await res.json().catch(() => null)) as
+      | { reportados?: Record<string, number> }
+      | null;
+    setReportados(ok?.reportados ?? {});
     setToken("");
     setSaved(true);
+    void loadActivity();
     const cfg = await fetch("/api/settings/capi").catch(() => null);
     if (cfg?.ok) {
       const data = (await cfg.json()) as { capi: Capi | null };
@@ -221,7 +227,11 @@ export function AdsClient() {
             </p>
           ) : null}
           {saved ? (
-            <p className="text-sm text-success-text">Guardado.</p>
+            <p className="text-sm text-success-text">
+              Guardado.
+              {reportados.sent ? ` ${reportados.sent} lead(s) calificado(s) reportado(s) a Meta.` : ""}
+              {reportados.failed ? ` ${reportados.failed} fallaron: mira la Actividad.` : ""}
+            </p>
           ) : null}
 
           <div className="flex gap-2">

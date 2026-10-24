@@ -131,3 +131,19 @@ describe("reintento y motivo del fallo", () => {
     expect(describeMetaError(new Error("red caída"))).toBe("red caída");
   });
 });
+
+describe("calificados ya existentes y etapas posteriores", () => {
+  const source = readFileSync("src/server/attribution/conversions.ts", "utf8");
+
+  it("el reenvío solo toma etapas abiertas desde la calificada y clics vigentes", () => {
+    expect(source).toContain('eq(schema.pipelineStage.kind, "open")');
+    expect(source).toContain("gte(schema.pipelineStage.position, q.position)");
+    expect(source).toContain("gte(schema.adAttribution.createdAt, desde)");
+  });
+
+  it("el reenvío pasa por emitConversion (dedup + reintento), no envía por su cuenta", () => {
+    const fn = source.slice(source.indexOf("export async function reportarCalificadosPendientes"));
+    expect(fn).toContain("await emitConversion(");
+    expect(fn.slice(0, fn.indexOf("/* ----"))).not.toContain("sendBusinessMessagingEvent");
+  });
+});
