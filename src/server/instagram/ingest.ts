@@ -357,7 +357,7 @@ async function ingestIgManualEcho(input: {
           input.text
             ? and(
                 eq(schema.message.text, input.text),
-                sql`coalesce(${schema.message.waTimestamp}, ${schema.message.createdAt}) >= ${cutoff}`
+                sql`coalesce(${schema.message.waTimestamp}, ${schema.message.createdAt}) >= ${cutoff.toISOString()}::timestamp`
               )
             : undefined
         )

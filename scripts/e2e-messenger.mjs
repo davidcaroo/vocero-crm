@@ -231,8 +231,14 @@ async function main() {
       { sender: { id: PSID_META }, message: { mid: `m_${PSID_META}_img`, attachments: [{ type: "image", payload: { url: "https://cdn.example/x.jpg" } }] } },
     ])
   );
-  await sleep(1500);
-  const msgs = await api(`/api/conversations/${convMeta?.id}/messages`);
+  // Espera a que llegue el adjunto (va después del echo y del intento de
+  // descarga), en vez de un sleep fijo que se queda corto.
+  let msgs;
+  for (let i = 0; i < 20; i++) {
+    msgs = await api(`/api/conversations/${convMeta?.id}/messages`);
+    if ((msgs.json?.messages ?? []).some((m) => m.direction === "in" && m.type === "image")) break;
+    await sleep(500);
+  }
   const inbound = (msgs.json?.messages ?? []).filter((m) => m.direction === "in");
   ok(
     "el webhook repetido NO duplica el mensaje",
@@ -240,6 +246,10 @@ async function main() {
     `in=${inbound.length}`
   );
   ok("echo, acuses y lectura no crean mensajes", inbound.every((m) => m.text !== "eco"));
+  // Y la respuesta manual (el echo) SÍ queda como saliente "Celular": que no
+  // se duplique no basta, un echo que truena tampoco duplica.
+  const manualEco = (msgs.json?.messages ?? []).find((m) => m.text === "eco");
+  ok("la respuesta manual entra como saliente origin=manual", manualEco?.direction === "out" && manualEco?.origin === "manual", JSON.stringify(manualEco));
   ok("un adjunto entra con su tipo (imagen)", inbound.some((m) => m.type === "image"), inbound.map((m) => m.type).join(","));
 
   console.log("\n== Salida por Meta ==");
