@@ -72,6 +72,7 @@ export async function POST(req: Request) {
       if (err.code === "sandbox_violation") {
         return apiError(409, "sandbox_violation", err.message);
       }
+      console.warn(`[bot] envío falló (${err.code}): ${err.message}`);
       return apiError(502, err.code, err.message);
     }
     throw err;
