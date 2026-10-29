@@ -14,6 +14,7 @@ import type {
   ConversationDto,
   FichaDto,
   FichaValue,
+  LossReason,
   StageDto,
 } from "@/lib/types";
 import { cn, formatPhone } from "@/lib/utils";
@@ -23,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { FichaPanel } from "@/components/ficha-panel";
+import { LossReasonDialog } from "@/components/pipeline/loss-reason-dialog";
 
 const HANDOFF_LABELS: Record<string, string> = {
   cliente: "El cliente pidió un humano",
@@ -52,6 +54,7 @@ export function ContactPanel({
   const [notesLoaded, setNotesLoaded] = useState(false);
   const [savingNotes, setSavingNotes] = useState(false);
   const [stages, setStages] = useState<StageDto[]>([]);
+  const [pendingLossStage, setPendingLossStage] = useState<string | null>(null);
   const [currentStageId, setCurrentStageId] = useState<string | null>(null);
   const [leadId, setLeadId] = useState<string | null>(null);
   // 018: de qué anuncio llegó; null si escribió por su cuenta.
@@ -131,13 +134,28 @@ export function ContactPanel({
     void refreshLive();
   }, [refreshKey, notesLoaded, refreshLive]);
 
-  async function moveToStage(stageId: string) {
+  async function moveToStage(
+    stageId: string,
+    loss?: { reason: LossReason; note: string }
+  ) {
     if (!leadId || stageId === currentStageId) return;
+    // Entrar a una etapa perdida exige motivo (igual que en el tablero): sin
+    // él el servidor responde 422 y el panel volvía atrás sin decir nada.
+    if (!loss && stages.find((s) => s.id === stageId)?.kind === "lost") {
+      setPendingLossStage(stageId);
+      return;
+    }
     setCurrentStageId(stageId); // optimista
     await fetch(`/api/pipeline/leads/${leadId}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ stageId, position: 0 }),
+      body: JSON.stringify({
+        stageId,
+        position: 0,
+        ...(loss
+          ? { lossReason: loss.reason, ...(loss.note ? { lossNote: loss.note } : {}) }
+          : {}),
+      }),
     }).catch(() => null);
     void refreshLive();
   }
@@ -367,6 +385,18 @@ export function ContactPanel({
               })}
             </ol>
           </section>
+        )}
+
+        {pendingLossStage && (
+          <LossReasonDialog
+            leadName={conversation.contact.name}
+            onCancel={() => setPendingLossStage(null)}
+            onConfirm={(reason, note) => {
+              const stageId = pendingLossStage;
+              setPendingLossStage(null);
+              void moveToStage(stageId, { reason, note });
+            }}
+          />
         )}
 
         {/* Ficha: lo que se SABE del lead. Va antes de Notas —lo que alguien
