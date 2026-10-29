@@ -6,6 +6,7 @@ import { serializeFicha } from "@/server/bot/ficha";
 import { findContactByIdentity } from "@/server/inbox/identity";
 import { isWindowOpen, windowRemainingMs } from "@/server/inbox/window";
 import { citasParaContexto } from "@/server/agenda/context";
+import { siguientesDelLead } from "@/server/bot/stage";
 
 export const dynamic = "force-dynamic";
 
@@ -129,7 +130,15 @@ export async function GET(req: Request) {
       windowRemainingMs: windowRemainingMs(conversation.lastInboundAt),
     },
     lead: leadRows[0]
-      ? { id: leadRows[0].lead.id, stageName: leadRows[0].stage.name }
+      ? {
+          id: leadRows[0].lead.id,
+          stageName: leadRows[0].stage.name,
+          // 038 — A dónde puede moverlo el cerebro con POST /api/bot/stage.
+          nextStages: await siguientesDelLead(
+            organizationId,
+            leadRows[0].lead.stageId
+          ),
+        }
       : null,
     /**
      * 015 — Las citas del contacto. FALTA con la agenda apagada (o si no se
