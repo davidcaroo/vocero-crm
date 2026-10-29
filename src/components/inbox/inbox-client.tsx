@@ -2,6 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import {
+  EVENTO_ABRIR_CONVERSACION,
+  setConversacionAbierta,
+} from "@/components/avisos-de-mensajes";
 import { ChevronLeft, PanelRight } from "lucide-react";
 import { cn, formatPhone } from "@/lib/utils";
 import { ContactAvatar } from "@/components/avatar";
@@ -115,6 +119,27 @@ export function InboxClient({ channels }: { channels: readonly Channel[] }) {
     const match = conversations?.find((c) => c.contact.id === contactParam);
     if (match) select(match.id);
   }, [contactParam, conversations, select]);
+
+  // Avisos (upstream 045/056): el sonido no suena por la conversación que el
+  // operador ya está mirando, y tocar un aviso abre su conversación.
+  useEffect(() => {
+    setConversacionAbierta(selectedId);
+    return () => setConversacionAbierta(null);
+  }, [selectedId]);
+  const conversationParam = searchParams.get("conversation");
+  useEffect(() => {
+    if (conversationParam && conversationParam !== selectedIdRef.current) {
+      select(conversationParam);
+    }
+  }, [conversationParam, select]);
+  useEffect(() => {
+    const abrir = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      if (id && id !== selectedIdRef.current) select(id);
+    };
+    window.addEventListener(EVENTO_ABRIR_CONVERSACION, abrir);
+    return () => window.removeEventListener(EVENTO_ABRIR_CONVERSACION, abrir);
+  }, [select]);
 
   useEvents({
     onMessageNew: ({ conversationId, message }) => {

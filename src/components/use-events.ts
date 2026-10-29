@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { esperaReintento } from "@/lib/avisos-sistema";
+import { registrarConexion } from "./estado-conexion";
 
 export type EventHandlers = {
   onMessageNew?: (data: { conversationId: string; message: unknown }) => void;
@@ -25,20 +27,29 @@ export type EventHandlers = {
 };
 
 /**
- * Suscripción SSE de la bandeja (contrato sse.md). EventSource reconecta
- * solo; el servidor no garantiza replay, así que al reconectar el consumidor
- * debe refetch con `since=` (onReconnect).
+ * Suscripción SSE de la bandeja (contrato sse.md). El servidor no garantiza
+ * replay, así que al reconectar el consumidor debe refetch con `since=`
+ * (onReconnect).
+ *
+ * `EventSource` reintenta solo mientras la conexión se corta, pero se rinde
+ * para siempre si el servidor responde con error (un redeploy, un 502). Aquí
+ * se vuelve a abrir con espera creciente, y en el momento al volver la red o
+ * la página al frente. El estado alimenta la banda «sin conexión»
+ * (de upstream 056).
  */
 export function useEvents(handlers: EventHandlers): void {
   const handlersRef = useRef(handlers);
   handlersRef.current = handlers;
 
   useEffect(() => {
-    const source = new EventSource("/api/events");
+    let source: EventSource | null = null;
     let hadError = false;
+    let intento = 0;
+    let espera: ReturnType<typeof setTimeout> | null = null;
+    let cerrado = false;
 
-    const listen = <T,>(type: string, handler: (data: T) => void) => {
-      source.addEventListener(type, (ev) => {
+    const listen = <T,>(es: EventSource, type: string, handler: (data: T) => void) => {
+      es.addEventListener(type, (ev) => {
         try {
           handler(JSON.parse((ev as MessageEvent).data) as T);
         } catch {
@@ -47,28 +58,83 @@ export function useEvents(handlers: EventHandlers): void {
       });
     };
 
-    listen("message.new", (d) => handlersRef.current.onMessageNew?.(d as never));
-    listen("message.status", (d) =>
-      handlersRef.current.onMessageStatus?.(d as never)
-    );
-    listen("conversation.updated", (d) =>
-      handlersRef.current.onConversationUpdated?.(d as never)
-    );
-    listen("lab.run", (d) => handlersRef.current.onLabRun?.(d as never));
-    listen("booking.updated", (d) =>
-      handlersRef.current.onBookingUpdated?.(d as never)
-    );
+    const conectar = () => {
+      if (cerrado) return;
+      if (espera) clearTimeout(espera);
+      espera = null;
+      source?.close();
+      const es = new EventSource("/api/events");
+      source = es;
 
-    source.onerror = () => {
-      hadError = true;
+      listen(es, "message.new", (d) => handlersRef.current.onMessageNew?.(d as never));
+      listen(es, "message.status", (d) =>
+        handlersRef.current.onMessageStatus?.(d as never)
+      );
+      listen(es, "conversation.updated", (d) =>
+        handlersRef.current.onConversationUpdated?.(d as never)
+      );
+      listen(es, "lab.run", (d) => handlersRef.current.onLabRun?.(d as never));
+      listen(es, "booking.updated", (d) =>
+        handlersRef.current.onBookingUpdated?.(d as never)
+      );
+
+      es.onerror = () => {
+        if (es !== source) return;
+        hadError = true;
+        estado.caida();
+        // CLOSED: el navegador ya no va a reintentar. Se reabre con espera.
+        if (es.readyState === EventSource.CLOSED && !espera) {
+          espera = setTimeout(conectar, esperaReintento(intento++));
+        }
+      };
+      es.onopen = () => {
+        if (es !== source) return;
+        intento = 0;
+        estado.abierta();
+        if (hadError) {
+          hadError = false;
+          handlersRef.current.onReconnect?.();
+        }
+      };
     };
-    source.onopen = () => {
-      if (hadError) {
-        hadError = false;
-        handlersRef.current.onReconnect?.();
+
+    // Reabrir ya, si no está abierta (volvió la red, la página volvió al
+    // frente, o el operador pidió «Reintentar ahora»).
+    const reabrirSiHaceFalta = () => {
+      if (source?.readyState === EventSource.OPEN) {
+        if (hadError) {
+          hadError = false;
+          estado.abierta();
+          handlersRef.current.onReconnect?.();
+        }
+        return;
       }
+      hadError = true;
+      intento = 0;
+      conectar();
+    };
+    const alVolverAlFrente = () => {
+      if (document.visibilityState === "visible") reabrirSiHaceFalta();
+    };
+    const sinRed = () => {
+      hadError = true;
+      estado.caida();
     };
 
-    return () => source.close();
+    const estado = registrarConexion(reabrirSiHaceFalta);
+    conectar();
+    window.addEventListener("online", reabrirSiHaceFalta);
+    window.addEventListener("offline", sinRed);
+    document.addEventListener("visibilitychange", alVolverAlFrente);
+
+    return () => {
+      cerrado = true;
+      if (espera) clearTimeout(espera);
+      source?.close();
+      estado.quitar();
+      window.removeEventListener("online", reabrirSiHaceFalta);
+      window.removeEventListener("offline", sinRed);
+      document.removeEventListener("visibilitychange", alVolverAlFrente);
+    };
   }, []);
 }

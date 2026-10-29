@@ -14,6 +14,8 @@ import {
   Settings,
   Sparkles,
   Users,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import type { Branding } from "@/lib/branding";
@@ -22,6 +24,23 @@ import { cn, initials } from "@/lib/utils";
 import { signOut } from "@/lib/auth/client";
 import { useEvents } from "@/components/use-events";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { BotonActivarAvisos } from "@/components/activar-avisos";
+import {
+  abrirConversacionDeAviso,
+  debeSonar,
+  guardarSonido,
+  mostrarAvisoSistema,
+  permisoAvisos,
+  reproducirAviso,
+  sonidoActivado,
+  useDesbloquearAudio,
+  useTituloNoLeidos,
+} from "@/components/avisos-de-mensajes";
+import {
+  cuerpoAviso,
+  debeAvisarSistema,
+  urlDeConversacion,
+} from "@/lib/avisos-sistema";
 import { BrandLogo } from "@/components/brand-mark";
 import {
   BUILD_COMMIT,
@@ -106,23 +125,57 @@ export function AppNav({
   const pathname = usePathname();
   const router = useRouter();
   const [unread, setUnread] = useState(0);
+  // Chats con algo sin leer: el número que va en el título de la pestaña.
+  const [chats, setChats] = useState(0);
+  const [sonido, setSonido] = useState(true);
 
-  async function refetchUnread() {
+  type ConvResumen = { id: string; unreadCount: number; contact: { name: string } };
+  async function refetchUnread(): Promise<ConvResumen[] | null> {
     const res = await fetch("/api/conversations").catch(() => null);
-    if (!res?.ok) return;
-    const data = (await res.json()) as {
-      conversations: { unreadCount: number }[];
-    };
+    if (!res?.ok) return null;
+    const data = (await res.json()) as { conversations: ConvResumen[] };
     setUnread(data.conversations.reduce((a, c) => a + c.unreadCount, 0));
+    setChats(data.conversations.filter((c) => c.unreadCount > 0).length);
+    return data.conversations;
   }
 
   useEffect(() => {
     void refetchUnread();
+    setSonido(sonidoActivado());
   }, []);
 
+  // Avisos de mensaje nuevo (de upstream 045/056): sonido, contador en la
+  // pestaña y aviso del sistema cuando el operador no está mirando Vocero.
+  useDesbloquearAudio();
+  useTituloNoLeidos(chats);
+
   useEvents({
-    onMessageNew: () => void refetchUnread(),
+    onMessageNew: async ({ conversationId, message }) => {
+      const m = message as Parameters<typeof cuerpoAviso>[0] & { direction?: string };
+      if (debeSonar({ direction: m.direction, conversationId })) reproducirAviso();
+      // Se decide ANTES de releer la lista: cuenta si miraba cuando llegó.
+      const avisar = debeAvisarSistema({
+        direction: m.direction,
+        campana: sonidoActivado(),
+        permiso: permisoAvisos(),
+        visible: document.visibilityState === "visible",
+        foco: document.hasFocus(),
+      });
+      const lista = await refetchUnread();
+      // Una conversación del Laboratorio no está en la lista: no avisa.
+      const conv = avisar ? lista?.find((c) => c.id === conversationId) : undefined;
+      if (conv) {
+        void mostrarAvisoSistema({
+          titulo: conv.contact.name,
+          cuerpo: cuerpoAviso(m),
+          tag: conversationId,
+          url: urlDeConversacion(conversationId),
+          alAbrir: (url) => abrirConversacionDeAviso(url, (u) => router.push(u)),
+        });
+      }
+    },
     onConversationUpdated: () => void refetchUnread(),
+    onReconnect: () => void refetchUnread(),
   });
 
   const version = commit ?? { commit: BUILD_COMMIT, verified: BUILD_COMMIT !== "" };
@@ -198,6 +251,8 @@ export function AppNav({
         Ajustes
       </Link>
 
+      <BotonActivarAvisos className={navItemClass(false)} />
+
       <div className="mt-1 flex items-center gap-2.5 rounded-sm px-2.5 py-2 hover:bg-accent">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-bold text-brand-text">
           {initials(userName)}
@@ -208,6 +263,24 @@ export function AppNav({
             {role === "owner" ? "Propietario" : "Equipo"} · En línea
           </span>
         </span>
+        <button
+          aria-label={sonido ? "Silenciar avisos" : "Activar sonido de avisos"}
+          title={sonido ? "Silenciar avisos de mensaje nuevo" : "Activar sonido de avisos"}
+          aria-pressed={sonido}
+          className="rounded p-1 text-text-3 hover:text-foreground"
+          onClick={() => {
+            const siguiente = !sonido;
+            setSonido(siguiente);
+            guardarSonido(siguiente);
+            if (siguiente) reproducirAviso();
+          }}
+        >
+          {sonido ? (
+            <Volume2 className="h-4 w-4" strokeWidth={1.7} />
+          ) : (
+            <VolumeX className="h-4 w-4" strokeWidth={1.7} />
+          )}
+        </button>
         <ThemeToggle initial={theme} />
         <button
           aria-label="Cerrar sesión"
