@@ -267,6 +267,17 @@
     mask-image: radial-gradient(ellipse 90% 80% at 50% 20%, #000 30%, transparent 75%);
   }
 
+  /* Panel de marca del login: rejilla blanca tenue y un brillo arriba */
+  .login-panel-trama {
+    background-image:
+      radial-gradient(ellipse 70% 50% at 85% 0%, rgba(255, 255, 255, 0.22), transparent 70%),
+      linear-gradient(to right, rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+    background-size: auto, 44px 44px, 44px 44px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 55%, transparent 100%);
+  }
+
   /* Resplandores suaves que flotan detrás del formulario */
   .brand-glow {
     position: absolute;
