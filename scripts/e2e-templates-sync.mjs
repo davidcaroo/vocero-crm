@@ -13,6 +13,8 @@
  */
 
 const BASE = process.env.APP_BASE_URL ?? "http://localhost:3000";
+const BOT_KEY = process.env.BOT_API_KEY ?? "";
+const VERIFY = process.env.META_WEBHOOK_VERIFY_TOKEN ?? "";
 
 let cookie = "";
 let failures = 0;
@@ -144,6 +146,57 @@ async function main() {
   ok(
     "GET /api/templates responde aunque el sync sea aparte",
     listStillOk.res.ok && (listStillOk.json?.templates?.length ?? 0) > 0
+  );
+
+  console.log("\n== El cerebro envía una plantilla aprobada (POST /api/bot/template) ==");
+  const LEAD = `57300${Date.now().toString().slice(-7)}`;
+  await api("/api/dev/wa-mock/inbound", {
+    method: "POST",
+    body: JSON.stringify({ phoneNumberId: PN, from: LEAD, name: "Lead Plantilla", text: "hola", waMessageId: `wamid.tpl.${stamp}.in` }),
+  });
+  await new Promise((r) => setTimeout(r, 1200));
+  const convs = (await api("/api/conversations")).json?.conversations ?? [];
+  const conv = convs.find((c) => c.contact.name === "Lead Plantilla");
+  ok("conversación del lead creada", Boolean(conv));
+  const bot = (path, body) =>
+    api(path, { method: "POST", body: JSON.stringify(body), headers: { "x-api-key": BOT_KEY } });
+  const antes = ((await api("/api/dev/wa-mock/outbox")).json?.outbox ?? []).length;
+  const env = await bot("/api/bot/template", { conversationId: conv?.id, template: name, variables: ["Ana"] });
+  ok("el cerebro envía la plantilla aprobada por nombre", env.res.ok && Boolean(env.json?.messageId), JSON.stringify(env.json));
+  const salida = ((await api("/api/dev/wa-mock/outbox")).json?.outbox ?? []).slice(antes);
+  ok(
+    "sale a Meta como plantilla con su variable",
+    salida.some((o) => o.body?.type === "template" && o.body?.template?.name === name),
+    JSON.stringify(salida.map((o) => o.body?.type))
+  );
+  const hilo = (await api(`/api/conversations/${conv?.id}/messages`)).json?.messages ?? [];
+  ok("queda en la bandeja como plantilla", hilo.some((m) => m.type === "template" && m.text?.includes("Ana")));
+  const noAprobada = await bot("/api/bot/template", { conversationId: conv?.id, template: "no_existe_x" });
+  ok("una plantilla no aprobada se rechaza con 422", noAprobada.res.status === 422, String(noAprobada.res.status));
+  const sinLlave = await api("/api/bot/template", { method: "POST", body: JSON.stringify({ conversationId: conv?.id, template: name }) });
+  ok("sin la llave del cerebro: 401", sinLlave.res.status === 401, String(sinLlave.res.status));
+
+  console.log("\n== El cliente toca un botón de la plantilla ==");
+  const boton = await fetch(`${BASE}/api/webhooks/wa/${VERIFY}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      object: "whatsapp_business_account",
+      entry: [{ id: WABA, changes: [{ field: "messages", value: {
+        messaging_product: "whatsapp",
+        metadata: { display_phone_number: "5215500000000", phone_number_id: PN },
+        contacts: [{ profile: { name: "Lead Plantilla" }, wa_id: LEAD }],
+        messages: [{ from: LEAD, id: `wamid.tpl.${stamp}.btn`, timestamp: String(Math.floor(Date.now() / 1000)), type: "button", button: { text: "Sí, agendar", payload: "Sí, agendar" } }],
+      } }] }],
+    }),
+  });
+  ok("el webhook del botón responde 200", boton.ok, String(boton.status));
+  await new Promise((r) => setTimeout(r, 1200));
+  const hilo2 = (await api(`/api/conversations/${conv?.id}/messages`)).json?.messages ?? [];
+  ok(
+    "el toque entra como mensaje del cliente con el rótulo",
+    hilo2.some((m) => m.direction === "in" && m.text === "Sí, agendar"),
+    JSON.stringify(hilo2.filter((m) => m.direction === "in").map((m) => m.text))
   );
 
   console.log(

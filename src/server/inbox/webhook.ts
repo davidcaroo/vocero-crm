@@ -90,6 +90,16 @@ export type WebhookMessage = {
   timestamp: string;
   type: string;
   text?: { body: string };
+  /** Mensaje al que responde (Meta lo manda al responder o tocar un botón). */
+  context?: { id?: string; from?: string };
+  /** Respuesta a un botón de plantilla (de upstream #78). */
+  button?: { text?: string; payload?: string };
+  /** Respuesta a un botón o lista de un mensaje interactivo. */
+  interactive?: {
+    type?: string;
+    button_reply?: { id?: string; title?: string };
+    list_reply?: { id?: string; title?: string; description?: string };
+  };
   image?: WebhookMediaPayload;
   video?: WebhookMediaPayload;
   audio?: WebhookMediaPayload;

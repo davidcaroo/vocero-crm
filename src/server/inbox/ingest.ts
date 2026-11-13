@@ -38,6 +38,36 @@ const SUPPORTED_TYPES = new Set([
   "contacts",
 ]);
 
+/** Respuestas de botón: entran como texto (de upstream #78, ver `contenidoEntrante`). */
+const BUTTON_REPLY_TYPES = new Set(["button", "interactive"]);
+
+/**
+ * Lo que escribió el cliente, también cuando lo hizo tocando un botón (de
+ * upstream #78). Meta manda `type: "button"` con el rótulo en `button.text`
+ * al tocar un botón de plantilla, e `interactive` con `button_reply.title` o
+ * `list_reply.title` en un mensaje interactivo. Para el negocio es un texto
+ * del cliente: entra a la bandeja, abre la ventana de 24 h y le llega al
+ * agente. Null si no trae rótulo ni identificador: quien llama lo descarta.
+ */
+export function contenidoEntrante(
+  msg: WebhookMessage
+): { type: string; text: string | null } | null {
+  if (msg.type === "button") {
+    const rotulo = limpio(msg.button?.text) ?? limpio(msg.button?.payload);
+    return rotulo ? { type: "text", text: rotulo } : null;
+  }
+  if (msg.type === "interactive") {
+    const reply = msg.interactive?.button_reply ?? msg.interactive?.list_reply;
+    const rotulo = limpio(reply?.title) ?? limpio(reply?.id);
+    return rotulo ? { type: "text", text: rotulo } : null;
+  }
+  return { type: msg.type, text: msg.text?.body ?? null };
+}
+
+function limpio(valor: unknown): string | null {
+  return typeof valor === "string" && valor.trim() ? valor.trim() : null;
+}
+
 /** Tipos con archivo binario en Graph (008). */
 const BINARY_MEDIA_TYPES = new Set([
   "image",
@@ -255,7 +285,16 @@ export async function processMessagesValue(value: WebhookValue): Promise<void> {
   }
 
   for (const msg of value.messages ?? []) {
-    if (!SUPPORTED_TYPES.has(msg.type)) continue; // reacciones, etc.: ignorar
+    if (!SUPPORTED_TYPES.has(msg.type) && !BUTTON_REPLY_TYPES.has(msg.type)) {
+      continue; // reacciones, etc.: ignorar
+    }
+    const contenido = contenidoEntrante(msg);
+    if (!contenido) {
+      console.warn(
+        `[webhook] respuesta de botón ${msg.id} (${msg.type}) sin rótulo ni identificador: descartada`
+      );
+      continue;
+    }
     const resolved = resolveIdentity(msg, value.contacts);
     if (!resolved) {
       // Mensaje sin NINGUNA identidad utilizable (ni teléfono ni BSUID):
@@ -269,8 +308,8 @@ export async function processMessagesValue(value: WebhookValue): Promise<void> {
       organizationId,
       identity: resolved,
       waMessageId: msg.id,
-      type: msg.type,
-      text: msg.text?.body ?? null,
+      type: contenido.type,
+      text: contenido.text,
       timestamp: msg.timestamp,
       media: mediaInputFrom(msg),
       // 018: normalizado aquí, en el adaptador del canal; la ingesta no sabe

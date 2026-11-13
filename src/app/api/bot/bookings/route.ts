@@ -1,4 +1,7 @@
+import { and, asc, eq, gte, lt } from "drizzle-orm";
 import { z } from "zod";
+import { getDb, schema } from "@/lib/db";
+import { scoped } from "@/lib/db/tenant";
 import { apiError, parseBody } from "@/lib/api";
 import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
 import { agendaDisabledResponse, agendaEnabled } from "@/server/agenda/flag";
@@ -33,6 +36,66 @@ const rescheduleSchema = z.object({
   conversationId: z.string().min(1),
   startUtc: z.string().min(1),
 });
+
+/**
+ * Citas agendadas que empiezan en [from, to): para que el cerebro mande el
+ * recordatorio. Solo sesiones en estado `agendada`, nunca del Laboratorio.
+ */
+export async function GET(req: Request) {
+  const denied = requireBotKey(req);
+  if (denied) return denied;
+  if (!agendaEnabled()) return agendaDisabledResponse();
+
+  const organizationId = await resolveInstanceOrg();
+  if (!organizationId) {
+    return apiError(409, "no_org", "La instancia aún no tiene organización");
+  }
+
+  const url = new URL(req.url);
+  const from = new Date(url.searchParams.get("from") ?? "");
+  const to = new Date(url.searchParams.get("to") ?? "");
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || to <= from) {
+    return apiError(422, "invalid_body", "from y to deben ser fechas ISO con to > from");
+  }
+  if (to.getTime() - from.getTime() > 14 * 24 * 60 * 60 * 1000) {
+    return apiError(422, "invalid_body", "El rango no puede pasar de 14 días");
+  }
+
+  const rows = await getDb()
+    .select({
+      id: schema.booking.id,
+      conversationId: schema.booking.conversationId,
+      scheduledAt: schema.booking.scheduledAt,
+      contactName: schema.contact.name,
+    })
+    .from(schema.booking)
+    .innerJoin(schema.contact, eq(schema.contact.id, schema.booking.contactId))
+    .innerJoin(schema.conversation, eq(schema.conversation.id, schema.booking.conversationId))
+    .where(
+      scoped(
+        schema.booking.organizationId,
+        organizationId,
+        and(
+          eq(schema.booking.kind, "session"),
+          eq(schema.booking.status, "agendada"),
+          eq(schema.conversation.isTest, false),
+          gte(schema.booking.scheduledAt, from),
+          lt(schema.booking.scheduledAt, to)
+        )
+      )
+    )
+    .orderBy(asc(schema.booking.scheduledAt))
+    .limit(100);
+
+  return Response.json({
+    bookings: rows.map((r) => ({
+      id: r.id,
+      conversationId: r.conversationId,
+      scheduledAt: r.scheduledAt.toISOString(),
+      contactName: r.contactName,
+    })),
+  });
+}
 
 export async function POST(req: Request) {
   const gate = await guard(req);
