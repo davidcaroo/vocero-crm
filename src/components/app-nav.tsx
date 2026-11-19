@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  alDesmontarBandeja,
+  alPublicarLista,
+  bandejaMontada,
+  esperarLista,
+  unaALaVez,
+  type ConversacionDeLista,
+} from "@/lib/lista-compartida";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -129,20 +137,35 @@ export function AppNav({
   const [chats, setChats] = useState(0);
   const [sonido, setSonido] = useState(true);
 
-  type ConvResumen = { id: string; unreadCount: number; contact: { name: string } };
-  async function refetchUnread(): Promise<ConvResumen[] | null> {
-    const res = await fetch("/api/conversations").catch(() => null);
-    if (!res?.ok) return null;
-    const data = (await res.json()) as { conversations: ConvResumen[] };
-    setUnread(data.conversations.reduce((a, c) => a + c.unreadCount, 0));
-    setChats(data.conversations.filter((c) => c.unreadCount > 0).length);
-    return data.conversations;
-  }
+  const contar = useCallback((lista: ConversacionDeLista[]) => {
+    setUnread(lista.reduce((a, c) => a + c.unreadCount, 0));
+    setChats(lista.filter((c) => c.unreadCount > 0).length);
+  }, []);
+  // 064: fuera de la Bandeja el menú pide su lista, juntando las ráfagas;
+  // con la Bandeja abierta toma la que ella publica.
+  const refetchUnread = useMemo(
+    () =>
+      unaALaVez(async (): Promise<ConversacionDeLista[] | null> => {
+        const res = await fetch("/api/conversations").catch(() => null);
+        if (!res?.ok) return null;
+        const data = (await res.json()) as { conversations: ConversacionDeLista[] };
+        contar(data.conversations);
+        return data.conversations;
+      }),
+    [contar]
+  );
 
   useEffect(() => {
-    void refetchUnread();
+    if (!bandejaMontada()) void refetchUnread();
     setSonido(sonidoActivado());
-  }, []);
+    const quitarLista = alPublicarLista(contar);
+    // Al cerrar la Bandeja nadie publica: se pide para no quedar con un número viejo.
+    const quitarDesmontar = alDesmontarBandeja(() => void refetchUnread());
+    return () => {
+      quitarLista();
+      quitarDesmontar();
+    };
+  }, [contar, refetchUnread]);
 
   // Avisos de mensaje nuevo (de upstream 045/056): sonido, contador en la
   // pestaña y aviso del sistema cuando el operador no está mirando Vocero.
@@ -161,7 +184,9 @@ export function AppNav({
         visible: document.visibilityState === "visible",
         foco: document.hasFocus(),
       });
-      const lista = await refetchUnread();
+      const lista = bandejaMontada()
+        ? await esperarLista(8000, (l) => !avisar || l.some((c) => c.id === conversationId))
+        : await refetchUnread();
       // Una conversación del Laboratorio no está en la lista: no avisa.
       const conv = avisar ? lista?.find((c) => c.id === conversationId) : undefined;
       if (conv) {
@@ -174,8 +199,12 @@ export function AppNav({
         });
       }
     },
-    onConversationUpdated: () => void refetchUnread(),
-    onReconnect: () => void refetchUnread(),
+    onConversationUpdated: () => {
+      if (!bandejaMontada()) void refetchUnread();
+    },
+    onReconnect: () => {
+      if (!bandejaMontada()) void refetchUnread();
+    },
   });
 
   const version = commit ?? { commit: BUILD_COMMIT, verified: BUILD_COMMIT !== "" };

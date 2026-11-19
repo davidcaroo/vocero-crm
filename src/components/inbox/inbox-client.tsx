@@ -17,6 +17,7 @@ import { ConversationList } from "./conversation-list";
 import { MessageThread } from "./message-thread";
 import { Composer } from "./composer";
 import { ContactPanel } from "./contact-panel";
+import { marcarBandejaMontada, publicarLista, unaALaVez } from "@/lib/lista-compartida";
 
 /**
  * Texto que ya salió del compositor pero cuyo POST todavía viaja. Existe solo
@@ -82,7 +83,12 @@ export function InboxClient({ channels }: { channels: readonly Channel[] }) {
     const data = (await res.json()) as { conversations: ConversationDto[] };
     setConversations(data.conversations);
     lastFetchRef.current = new Date().toISOString();
+    // 064: el menú toma de aquí su contador en vez de pedir otra lista.
+    publicarLista(data.conversations);
   }, []);
+  // 064: una ráfaga de eventos en vivo es UNA recarga, nunca dos a la vez.
+  const refetchJunta = useMemo(() => unaALaVez(refetchConversations), [refetchConversations]);
+  useEffect(() => marcarBandejaMontada(), []);
 
   const refetchMessages = useCallback(async (conversationId: string) => {
     const res = await fetch(
@@ -154,7 +160,7 @@ export function InboxClient({ channels }: { channels: readonly Channel[] }) {
           body: JSON.stringify({ markRead: true }),
         });
       }
-      void refetchConversations();
+      void refetchJunta();
       // Un entrante nuevo puede crear/mover el lead: refresca el panel.
       setDetailRev((v) => v + 1);
     },
@@ -173,13 +179,13 @@ export function InboxClient({ channels }: { channels: readonly Channel[] }) {
       );
     },
     onConversationUpdated: () => {
-      void refetchConversations();
+      void refetchJunta();
       // El agente movió de etapa o cambió el handoff: refresca el panel en vivo.
       setDetailRev((v) => v + 1);
     },
     onReconnect: () => {
       // Catch-up tras reconexión (contrato sse.md): refetch completo.
-      void refetchConversations();
+      void refetchJunta();
       if (selectedIdRef.current) void refetchMessages(selectedIdRef.current);
       setDetailRev((v) => v + 1);
     },
