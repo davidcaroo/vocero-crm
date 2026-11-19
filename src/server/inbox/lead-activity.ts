@@ -30,7 +30,28 @@ export async function onLeadActivity(
     return;
   }
 
+  if (await esContactoInterno(contactId)) return;
   await createLeadForContact({ organizationId, contactId, at });
+}
+
+/**
+ * `CONTACTOS_INTERNOS` (CSV de teléfonos con indicativo): el equipo del
+ * negocio. Escriben a la línea —el asesor que dicta citas, la línea de
+ * pruebas— pero no son prospectos: sin lead no salen en el Pipeline ni en
+ * Resultados. El agente les sigue contestando. Vacía = todos son prospectos.
+ */
+async function esContactoInterno(contactId: string): Promise<boolean> {
+  const internos = (process.env.CONTACTOS_INTERNOS ?? "")
+    .split(",")
+    .map((s) => s.replace(/\D/g, ""))
+    .filter(Boolean);
+  if (internos.length === 0) return false;
+  const rows = await getDb()
+    .select({ waIdentity: schema.contact.waIdentity })
+    .from(schema.contact)
+    .where(eq(schema.contact.id, contactId))
+    .limit(1);
+  return internos.includes(rows[0]?.waIdentity ?? "");
 }
 
 /**

@@ -106,6 +106,21 @@ async function main() {
   ok("hora pasada: 409 sin cita", fuera.res.status === 409, String(fuera.res.status));
   const sinLlave = await api("/api/bot/bookings/operator", { method: "POST", body: JSON.stringify({ waIdentity: NUEVO, startUtc: slots[1].startUtc }) });
   ok("sin la llave del cerebro: 401", sinLlave.res.status === 401, String(sinLlave.res.status));
+
+  const INTERNO = (process.env.CONTACTOS_INTERNOS ?? "").split(",")[0]?.replace(/\D/g, "");
+  if (INTERNO) {
+    console.log("\n== Contacto interno (CONTACTOS_INTERNOS): sin lead ==");
+    const nombre = `Asesor Interno ${sufijo}`;
+    await api("/api/dev/wa-mock/inbound", {
+      method: "POST",
+      body: JSON.stringify({ phoneNumberId: PN, from: INTERNO, name: nombre, text: "hola", waMessageId: `wamid.interno.${sufijo}` }),
+    });
+    await new Promise((r) => setTimeout(r, 1200));
+    const lista = (await api("/api/conversations")).json?.conversations ?? [];
+    ok("su mensaje entra a la bandeja", lista.some((c) => JSON.stringify(c.contact).includes(INTERNO)));
+    const tablero = JSON.stringify((await api("/api/pipeline/board")).json ?? {});
+    ok("no aparece en el Pipeline", !tablero.includes(INTERNO) && !tablero.includes(nombre));
+  }
   fin();
 }
 
