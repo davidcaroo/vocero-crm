@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { guardarBorrador, leerBorrador } from "@/lib/borradores";
 import {
   Clock3,
   FileText,
@@ -42,7 +43,8 @@ export function Composer({
   onSend: (text: string) => Promise<string | null>;
   onSent: () => void;
 }) {
-  const [text, setText] = useState("");
+  // 051 — Lo escrito en esta conversación vuelve al regresar a ella.
+  const [text, setText] = useState(() => leerBorrador("responder", conversation.id));
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [templates, setTemplates] = useState<TemplateDto[]>([]);
@@ -78,6 +80,16 @@ export function Composer({
       if (filePreview) URL.revokeObjectURL(filePreview);
     };
   }, [filePreview]);
+
+  // 051 — Cada cambio se guarda como borrador (vaciar la caja lo borra).
+  useEffect(() => {
+    guardarBorrador("responder", conversation.id, text);
+  }, [text, conversation.id]);
+  // Un borrador largo vuelve con la caja a su altura (solo al montar).
+  useEffect(() => {
+    autogrow();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useLayoutEffect(() => {
     const el = taRef.current;

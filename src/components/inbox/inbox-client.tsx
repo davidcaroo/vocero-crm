@@ -387,6 +387,7 @@ export function InboxClient({ channels }: { channels: readonly Channel[] }) {
             </header>
             <MessageThread messages={thread} />
             <Composer
+              key={selected.id}
               conversation={selected}
               onSend={sendText}
               onSent={() => {

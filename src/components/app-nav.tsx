@@ -9,6 +9,7 @@ import {
   unaALaVez,
   type ConversacionDeLista,
 } from "@/lib/lista-compartida";
+import { limpiarBorradores } from "@/lib/borradores";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -316,6 +317,8 @@ export function AppNav({
           title="Cerrar sesión"
           className="rounded p-1 text-text-3 hover:text-foreground"
           onClick={async () => {
+            // 051 — Lo escrito no se queda en un equipo que ya no es suyo.
+            limpiarBorradores();
             await signOut();
             router.push("/login");
             router.refresh();
