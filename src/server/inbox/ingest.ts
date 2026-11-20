@@ -1,6 +1,7 @@
 import { and, eq, gte, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
+import { scoped } from "@/lib/db/tenant";
 import { normalizeMx } from "@/lib/meta/client";
 import { publish } from "@/server/events/bus";
 import { getCredentialsByPhoneNumberId } from "@/server/whatsapp/credentials";
@@ -285,6 +286,10 @@ export async function processMessagesValue(value: WebhookValue): Promise<void> {
   }
 
   for (const msg of value.messages ?? []) {
+    if (msg.type === "revoke") {
+      await marcarEliminado(organizationId, msg);
+      continue;
+    }
     if (!SUPPORTED_TYPES.has(msg.type) && !BUTTON_REPLY_TYPES.has(msg.type)) {
       continue; // reacciones, etc.: ignorar
     }
@@ -340,6 +345,10 @@ export async function processEchoesValue(value: WebhookValue): Promise<void> {
   // Meta documenta `message_echoes`; parser tolerante a `messages` (R1).
   const echoes = value.message_echoes ?? value.messages ?? [];
   for (const echo of echoes) {
+    if (echo.type === "revoke") {
+      await marcarEliminado(credentials.organizationId, echo);
+      continue;
+    }
     if (!SUPPORTED_TYPES.has(echo.type)) continue;
     const recipient = echoRecipient(echo);
     if (!recipient) {
@@ -595,6 +604,33 @@ function toDate(timestamp: string): Date {
   return new Date();
 }
 
+/**
+ * El remitente borró un mensaje en WhatsApp: Meta manda `type: "revoke"` con
+ * el wamid del original (solo en coexistencia, hasta 2 días después). Se marca
+ * el renglón —nunca se crea uno vacío— y la bandeja lo pinta en vivo.
+ */
+async function marcarEliminado(organizationId: string, msg: WebhookMessage) {
+  const original = msg.revoke?.original_message_id;
+  if (!original) return;
+  const db = getDb();
+  const [row] = await db
+    .update(schema.message)
+    .set({ deletedAt: new Date() })
+    .where(
+      scoped(
+        schema.message.organizationId,
+        organizationId,
+        eq(schema.message.waMessageId, original)
+      )
+    )
+    .returning({ id: schema.message.id, conversationId: schema.message.conversationId });
+  if (!row) return; // no lo tenemos (anterior al CRM o de otra línea)
+  publish(organizationId, {
+    type: "message.deleted",
+    data: { conversationId: row.conversationId, messageId: row.id },
+  });
+}
+
 export function serializeMessage(
   m: typeof schema.message.$inferSelect,
   media: typeof schema.mediaAsset.$inferSelect | null = null
@@ -610,6 +646,7 @@ export function serializeMessage(
     error: m.error,
     aiGenerated: m.aiGenerated,
     origin: m.origin,
+    deletedAt: m.deletedAt ? m.deletedAt.toISOString() : null,
     media: media
       ? {
           assetId: media.id,

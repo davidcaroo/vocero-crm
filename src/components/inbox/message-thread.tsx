@@ -235,7 +235,14 @@ export function MessageThread({ messages }: { messages: MessageDto[] }) {
                   !grouped && (out ? "rounded-tr-[5px]" : "rounded-tl-[5px]")
                 )}
               >
-                {m.media ? (
+                {m.deletedAt ? (
+                  <span
+                    className="inline-flex items-center gap-1.5 italic text-text-3"
+                    title="Quien lo envió lo borró en WhatsApp"
+                  >
+                    🚫 Este mensaje fue eliminado
+                  </span>
+                ) : m.media ? (
                   <span className="block">
                     <MediaBlock media={m.media} />
                     {m.media.caption && (

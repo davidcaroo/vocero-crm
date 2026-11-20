@@ -74,6 +74,8 @@ export type MessageDto = {
   aiGenerated: boolean;
   /** 008 — Origen del saliente (en entrantes viene 'operator' y se ignora). */
   origin: "ai" | "operator" | "manual" | "template";
+  /** Su remitente lo borró en WhatsApp; la burbuja dice «eliminado». */
+  deletedAt?: string | null;
   media: MessageMediaDto | null;
   createdAt: string;
 };

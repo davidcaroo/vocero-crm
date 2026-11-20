@@ -178,6 +178,15 @@ export function InboxClient({ channels }: { channels: readonly Channel[] }) {
         )
       );
     },
+    onMessageDeleted: ({ conversationId, messageId }) => {
+      if (selectedIdRef.current === conversationId) {
+        const ahora = new Date().toISOString();
+        setMessages((prev) =>
+          prev.map((m) => (m.id === messageId ? { ...m, deletedAt: ahora } : m))
+        );
+      }
+      void refetchJunta(); // la vista previa de la lista también cambia
+    },
     onConversationUpdated: () => {
       void refetchJunta();
       // El agente movió de etapa o cambió el handoff: refresca el panel en vivo.

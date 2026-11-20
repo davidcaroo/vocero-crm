@@ -428,6 +428,11 @@ export const message = pgTable(
       onDelete: "set null",
     }),
     waTimestamp: timestamp("wa_timestamp"),
+    /**
+     * Quien lo escribió lo borró en WhatsApp (`revoke` de Meta, solo en
+     * coexistencia). Se conserva el renglón; la UI enseña «eliminado».
+     */
+    deletedAt: timestamp("deleted_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (t) => [

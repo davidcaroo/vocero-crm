@@ -88,6 +88,8 @@ export type WebhookMessage = {
   to_user_id?: string;
   id: string;
   timestamp: string;
+  /** `type: "revoke"`: el remitente borró un mensaje anterior (coexistencia). */
+  revoke?: { original_message_id?: string };
   type: string;
   text?: { body: string };
   /** Mensaje al que responde (Meta lo manda al responder o tocar un botón). */
