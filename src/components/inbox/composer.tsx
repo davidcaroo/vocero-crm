@@ -145,7 +145,6 @@ export function Composer({
   // Un borrador largo vuelve con la caja a su altura (solo al montar).
   useEffect(() => {
     autogrow();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useLayoutEffect(() => {
