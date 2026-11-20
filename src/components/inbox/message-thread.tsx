@@ -1,19 +1,22 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
   CheckCheck,
   Clock3,
   FileText,
+  Forward,
   MapPin,
   Paperclip,
   Smartphone,
   Sparkles,
   UserRound,
 } from "lucide-react";
-import type { MessageDto, MessageMediaDto } from "@/lib/types";
+import type { ConversationDto, MessageDto, MessageMediaDto } from "@/lib/types";
+import { claseReenvio, nombreReenvio } from "@/lib/reenvio";
+import { ForwardDialog } from "./forward-dialog";
 import { cn } from "@/lib/utils";
 import { formatBytes, mediaLabel } from "./helpers";
 import { LinkedText } from "./linked-text";
@@ -183,8 +186,20 @@ function bubbleTime(iso: string): string {
   });
 }
 
-export function MessageThread({ messages }: { messages: MessageDto[] }) {
+export function MessageThread({
+  messages,
+  conversations = [],
+  onForwarded,
+}: {
+  messages: MessageDto[];
+  /** 059 — Destinos posibles del reenvío; sin `onForwarded` no se ofrece. */
+  conversations?: ConversationDto[];
+  onForwarded?: () => void;
+}) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  // 059 — El mensaje que se está reenviando y el aviso de que salió.
+  const [forwarding, setForwarding] = useState<MessageDto | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -196,8 +211,30 @@ export function MessageThread({ messages }: { messages: MessageDto[] }) {
       ref={scrollRef}
       className="thread-bg flex flex-1 flex-col gap-[3px] overflow-y-auto px-3 py-5 sm:px-[6%]"
     >
+      {forwarding && (
+        <ForwardDialog
+          message={forwarding}
+          conversations={conversations}
+          onClose={() => setForwarding(null)}
+          onSent={(name) => {
+            setNotice(`${nombreReenvio(forwarding).hecho} a ${name}`);
+            setForwarding(null);
+            onForwarded?.();
+          }}
+        />
+      )}
+      {notice && (
+        <div
+          role="status"
+          className="sticky top-0 z-10 mx-auto mb-2 rounded-full border bg-background px-3 py-1 text-xs text-text-2 shadow-sm"
+        >
+          {notice}
+        </div>
+      )}
       {messages.map((m, i) => {
         const prev = messages[i - 1];
+        // 059 — Se reenvía texto o adjunto; un mensaje borrado, no.
+        const puedeReenviar = Boolean(onForwarded && !m.deletedAt && claseReenvio(m));
         const newDay =
           !prev ||
           new Date(prev.createdAt).toDateString() !==
@@ -217,11 +254,25 @@ export function MessageThread({ messages }: { messages: MessageDto[] }) {
             )}
             <div
               className={cn(
-                "flex",
+                "group flex items-center gap-1",
                 out ? "justify-end" : "justify-start",
                 grouped ? "mt-[3px]" : "mt-2.5"
               )}
             >
+              {puedeReenviar && out && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotice(null);
+                    setForwarding(m);
+                  }}
+                  aria-label="Reenviar"
+                  title="Reenviar"
+                  className="rounded-full p-1 text-text-3 opacity-0 transition-opacity hover:bg-secondary hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+                >
+                  <Forward className="h-4 w-4" strokeWidth={1.7} />
+                </button>
+              )}
               <div
                 className={cn(
                   // En el teléfono la burbuja necesita casi todo el renglón:
@@ -299,6 +350,20 @@ export function MessageThread({ messages }: { messages: MessageDto[] }) {
                   </p>
                 )}
               </div>
+              {puedeReenviar && !out && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotice(null);
+                    setForwarding(m);
+                  }}
+                  aria-label="Reenviar"
+                  title="Reenviar"
+                  className="rounded-full p-1 text-text-3 opacity-0 transition-opacity hover:bg-secondary hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+                >
+                  <Forward className="h-4 w-4" strokeWidth={1.7} />
+                </button>
+              )}
             </div>
           </div>
         );

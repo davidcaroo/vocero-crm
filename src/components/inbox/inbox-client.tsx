@@ -385,7 +385,11 @@ export function InboxClient({ channels }: { channels: readonly Channel[] }) {
                 </button>
               )}
             </header>
-            <MessageThread messages={thread} />
+            <MessageThread
+              messages={thread}
+              conversations={conversations ?? []}
+              onForwarded={() => void refetchJunta()}
+            />
             <Composer
               key={selected.id}
               conversation={selected}
