@@ -29,6 +29,8 @@ const prefixes = {
   adAttribution: "att",
   conversionEvent: "cve",
   capiSettings: "capi",
+  // 049 — respuestas rápidas
+  quickReply: "qr",
 } as const;
 
 export type IdKind = keyof typeof prefixes;

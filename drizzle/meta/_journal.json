@@ -113,6 +113,13 @@
       "when": 1795208017809,
       "tag": "0015_mensaje_eliminado",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1795209421139,
+      "tag": "0016_respuestas_rapidas",
+      "breakpoints": true
     }
   ]
 }

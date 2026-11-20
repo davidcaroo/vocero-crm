@@ -2,6 +2,14 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { guardarBorrador, leerBorrador } from "@/lib/borradores";
+import { QuickReplyMenu } from "./quick-reply-menu";
+import {
+  aplicarRespuesta,
+  filtrarRespuestas,
+  rellenarVariables,
+  tokenRapido,
+  type RespuestaRapida,
+} from "@/lib/respuestas-rapidas";
 import {
   Clock3,
   FileText,
@@ -59,6 +67,55 @@ export function Composer({
   const fileRef = useRef<HTMLInputElement>(null);
   // De upstream 041 — Dónde dejar el cursor cuando el texto con el emoji ya se pintó.
   const emojiCaret = useRef<number | null>(null);
+  // 049 — Respuestas rápidas: la lista de la organización (null = sin cargar),
+  // el `/atajo` que se está escribiendo y la opción resaltada. `cerradoEn`
+  // guarda dónde empezaba el token que se cerró con Escape: no vuelve a abrir
+  // hasta que se escriba otra `/`.
+  const [respuestas, setRespuestas] = useState<RespuestaRapida[] | null>(null);
+  const [puedeEditarRespuestas, setPuedeEditarRespuestas] = useState(false);
+  const [token, setToken] = useState<{ inicio: number; consulta: string } | null>(null);
+  const [activa, setActiva] = useState(0);
+  const [cerradoEn, setCerradoEn] = useState<number | null>(null);
+
+  // 049 — La lista se pide una vez: el compositor se monta con cada conversación.
+  useEffect(() => {
+    let vivo = true;
+    fetch("/api/quick-replies")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { respuestas?: RespuestaRapida[]; puedeEditar?: boolean } | null) => {
+        if (!vivo || !d) return;
+        setRespuestas(d.respuestas ?? []);
+        setPuedeEditarRespuestas(Boolean(d.puedeEditar));
+      })
+      .catch(() => {});
+    return () => {
+      vivo = false;
+    };
+  }, []);
+
+  /** 049 — Relee el `/atajo` que hay antes del cursor (al teclear, hacer clic o moverse). */
+  function releerToken() {
+    const el = taRef.current;
+    if (!el) return;
+    const t = el.selectionStart === el.selectionEnd ? tokenRapido(el.value, el.selectionStart) : null;
+    setToken((antes) => {
+      if (t?.inicio !== antes?.inicio || t?.consulta !== antes?.consulta) setActiva(0);
+      return t;
+    });
+    if (!t) setCerradoEn(null);
+  }
+
+  /** 049 — Cambia el `/atajo` por la respuesta (con `{nombre}` relleno); no envía. */
+  function elegirRespuesta(r: RespuestaRapida) {
+    const el = taRef.current;
+    if (!el || !token) return;
+    const insercion = rellenarVariables(r.texto, conversation.contact.name);
+    const next = aplicarRespuesta(text, token.inicio, el.selectionStart, insercion);
+    emojiCaret.current = next.cursor;
+    setText(next.texto);
+    setToken(null);
+    setCerradoEn(null);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -257,6 +314,10 @@ export function Composer({
 
   const canSubmit = file !== null || text.trim().length > 0;
 
+  // 049 — El menú de respuestas rápidas, si hay una `/` escribiéndose.
+  const opcionesRapidas = token ? filtrarRespuestas(respuestas ?? [], token.consulta).slice(0, 50) : [];
+  const menuRapido = token !== null && respuestas !== null && cerradoEn !== token.inicio;
+
   return (
     <div className="relative border-t bg-background px-[18px] pb-3.5 pt-3">
       {templates.length > 0 && !file && panel === null && (
@@ -381,6 +442,18 @@ export function Composer({
         </div>
       )}
 
+      {/* 049 — El menú de respuestas rápidas, si hay una `/` escribiéndose. */}
+      {menuRapido && (
+        <QuickReplyMenu
+          opciones={opcionesRapidas}
+          activa={activa}
+          vacio={(respuestas ?? []).length === 0}
+          puedeEditar={puedeEditarRespuestas}
+          onElegir={elegirRespuesta}
+          onActiva={setActiva}
+        />
+      )}
+
       {/* La caja de escritura en píldora, como la del mockup de la landing */}
       <div className="flex items-end gap-2 rounded-[23px] border border-border-strong bg-background py-1.5 pl-2 pr-1.5 shadow-sm transition-[border-color,box-shadow] focus-within:border-brand focus-within:ring-[3px] focus-within:ring-brand-soft">
         <input
@@ -430,8 +503,32 @@ export function Composer({
           onChange={(e) => {
             setText(e.target.value);
             autogrow();
+            releerToken();
           }}
+          onSelect={releerToken}
+          onBlur={() => setToken(null)}
           onKeyDown={(e) => {
+            // 049 — Con el menú abierto, el teclado es suyo.
+            if (menuRapido && token) {
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                const n = opcionesRapidas.length;
+                if (n) setActiva((i) => (i + (e.key === "ArrowDown" ? 1 : n - 1)) % n);
+                return;
+              }
+              if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
+                e.preventDefault();
+                const elegida = opcionesRapidas[activa];
+                if (elegida) elegirRespuesta(elegida);
+                else setCerradoEn(token.inicio);
+                return;
+              }
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setCerradoEn(token.inicio);
+                return;
+              }
+            }
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
               void submit();
