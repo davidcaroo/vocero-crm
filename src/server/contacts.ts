@@ -18,6 +18,7 @@ export function serializeContact(
     notes: c.notes,
     stageName,
     archivedAt: c.archivedAt?.toISOString() ?? null,
+    aiPaused: c.aiPaused,
     source: effectiveSource(c.source, llegoPorAnuncio),
     priority,
     // Viaja siempre, aunque esté vacía: la pantalla necesita distinguir "aún

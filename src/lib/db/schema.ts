@@ -178,6 +178,12 @@ export const contact = pgTable(
       enum: ["anuncio", "organico", "referido", "conocido", "otro"],
     }),
     archivedAt: timestamp("archived_at"),
+    /**
+     * 027 — El agente no le responde a esta persona (proveedores, familia,
+     * clientes que el dueño atiende él mismo). Vive en el contacto porque un
+     * importado aún no tiene conversación; la conversación lo hereda al nacer.
+     */
+    aiPaused: boolean("ai_paused").notNull().default(false),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },

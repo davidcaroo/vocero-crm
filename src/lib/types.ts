@@ -116,6 +116,8 @@ export type ContactDto = {
   /** Etapa del embudo del lead asociado; null si el contacto no tiene lead. */
   stageName: string | null;
   archivedAt: string | null;
+  /** 027 — El agente no le responde a esta persona: la atiende el equipo. */
+  aiPaused?: boolean;
   /** De dónde salió el prospecto, capturada o deducida. */
   source?: SourceDto;
   /** Prioridad del lead asociado; null si nadie la fijó. */
