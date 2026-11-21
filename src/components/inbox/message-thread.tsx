@@ -330,6 +330,14 @@ export function MessageThread({
                       <Smartphone className="h-3 w-3" strokeWidth={1.7} /> Celular
                     </span>
                   )}
+                  {m.editedAt && !m.deletedAt && (
+                    <span
+                      className="text-[10px] italic text-text-3"
+                      title="Quien lo envió lo editó en WhatsApp"
+                    >
+                      Editado
+                    </span>
+                  )}
                   <span className="font-mono text-[10px] tracking-[0.04em] text-text-3">
                     {bubbleTime(m.createdAt)}
                   </span>

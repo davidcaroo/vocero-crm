@@ -127,6 +127,13 @@
       "when": 1795209612904,
       "tag": "0017_contacto_sin_agente",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795268703469,
+      "tag": "0018_mensaje_editado",
+      "breakpoints": true
     }
   ]
 }

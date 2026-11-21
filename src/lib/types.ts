@@ -76,6 +76,8 @@ export type MessageDto = {
   origin: "ai" | "operator" | "manual" | "template";
   /** Su remitente lo borró en WhatsApp; la burbuja dice «eliminado». */
   deletedAt?: string | null;
+  /** Su remitente lo editó en WhatsApp; el texto ya es el nuevo. */
+  editedAt?: string | null;
   media: MessageMediaDto | null;
   createdAt: string;
 };

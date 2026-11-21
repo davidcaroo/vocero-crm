@@ -16,6 +16,8 @@ export type EventHandlers = {
   onConversationUpdated?: (data: { conversation: unknown }) => void;
   /** El remitente borró el mensaje en WhatsApp. */
   onMessageDeleted?: (data: { conversationId: string; messageId: string }) => void;
+  /** El remitente editó el mensaje en WhatsApp. */
+  onMessageEdited?: (data: { conversationId: string; messageId: string }) => void;
   onLabRun?: (data: {
     runId: string;
     status: string;
@@ -77,6 +79,9 @@ export function useEvents(handlers: EventHandlers): void {
       );
       listen(es, "message.deleted", (d) =>
         handlersRef.current.onMessageDeleted?.(d as never)
+      );
+      listen(es, "message.edited", (d) =>
+        handlersRef.current.onMessageEdited?.(d as never)
       );
       listen(es, "lab.run", (d) => handlersRef.current.onLabRun?.(d as never));
       listen(es, "booking.updated", (d) =>

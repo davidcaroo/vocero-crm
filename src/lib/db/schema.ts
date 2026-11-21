@@ -439,6 +439,11 @@ export const message = pgTable(
      * coexistencia). Se conserva el renglón; la UI enseña «eliminado».
      */
     deletedAt: timestamp("deleted_at"),
+    /**
+     * Quien lo escribió lo editó en WhatsApp (`edit` de Meta, coexistencia,
+     * hasta 15 min después). El texto ya es el nuevo; la UI dice «Editado».
+     */
+    editedAt: timestamp("edited_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (t) => [

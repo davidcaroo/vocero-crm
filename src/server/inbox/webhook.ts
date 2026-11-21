@@ -90,6 +90,15 @@ export type WebhookMessage = {
   timestamp: string;
   /** `type: "revoke"`: el remitente borró un mensaje anterior (coexistencia). */
   revoke?: { original_message_id?: string };
+  /**
+   * `type: "edit"`: el remitente editó un mensaje (coexistencia, 15 min).
+   * `message` trae el contenido nuevo con la forma de un mensaje normal:
+   * `{ type: "text", text: { body } }` o `{ type: "image", image: { caption } }`.
+   */
+  edit?: {
+    original_message_id?: string;
+    message?: { type?: string; text?: { body?: string } } & Record<string, unknown>;
+  };
   type: string;
   text?: { body: string };
   /** Mensaje al que responde (Meta lo manda al responder o tocar un botón). */

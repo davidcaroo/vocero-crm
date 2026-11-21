@@ -187,6 +187,11 @@ export function InboxClient({ channels }: { channels: readonly Channel[] }) {
       }
       void refetchJunta(); // la vista previa de la lista también cambia
     },
+    onMessageEdited: ({ conversationId }) => {
+      // El texto nuevo viene del servidor (puede ser el pie de un adjunto).
+      if (selectedIdRef.current === conversationId) void refetchMessages(conversationId);
+      void refetchJunta(); // la vista previa de la lista también cambia
+    },
     onConversationUpdated: () => {
       void refetchJunta();
       // El agente movió de etapa o cambió el handoff: refresca el panel en vivo.

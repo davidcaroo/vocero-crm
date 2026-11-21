@@ -292,6 +292,10 @@ export async function processMessagesValue(value: WebhookValue): Promise<void> {
       await marcarEliminado(organizationId, msg);
       continue;
     }
+    if (msg.type === "edit") {
+      await aplicarEdicion(organizationId, msg);
+      continue;
+    }
     if (!SUPPORTED_TYPES.has(msg.type) && !BUTTON_REPLY_TYPES.has(msg.type)) {
       continue; // reacciones, etc.: ignorar
     }
@@ -349,6 +353,10 @@ export async function processEchoesValue(value: WebhookValue): Promise<void> {
   for (const echo of echoes) {
     if (echo.type === "revoke") {
       await marcarEliminado(credentials.organizationId, echo);
+      continue;
+    }
+    if (echo.type === "edit") {
+      await aplicarEdicion(credentials.organizationId, echo);
       continue;
     }
     if (!SUPPORTED_TYPES.has(echo.type)) continue;
@@ -633,6 +641,62 @@ async function marcarEliminado(organizationId: string, msg: WebhookMessage) {
   });
 }
 
+/** El texto nuevo de un `edit`: el cuerpo si es texto, el pie si es un adjunto. */
+export function textoEditado(msg: WebhookMessage): string | null {
+  const nuevo = msg.edit?.message;
+  if (!nuevo) return null;
+  if (typeof nuevo.text?.body === "string") return nuevo.text.body;
+  const tipo = typeof nuevo.type === "string" ? nuevo.type : "";
+  const media = nuevo[tipo] as { caption?: unknown } | undefined;
+  return typeof media?.caption === "string" ? media.caption : null;
+}
+
+/**
+ * El remitente editó un mensaje en WhatsApp: Meta manda `type: "edit"` con el
+ * wamid del original y el contenido nuevo (solo coexistencia, hasta 15 min).
+ * Se reescribe el texto (o el pie del adjunto) del renglón original —nunca
+ * se crea uno nuevo— y la bandeja lo pinta en vivo con «Editado».
+ */
+async function aplicarEdicion(organizationId: string, msg: WebhookMessage) {
+  const original = msg.edit?.original_message_id;
+  const nuevo = textoEditado(msg);
+  if (!original || nuevo === null) return;
+  const db = getDb();
+  const [row] = await db
+    .select({
+      id: schema.message.id,
+      conversationId: schema.message.conversationId,
+      mediaAssetId: schema.message.mediaAssetId,
+    })
+    .from(schema.message)
+    .where(
+      scoped(
+        schema.message.organizationId,
+        organizationId,
+        eq(schema.message.waMessageId, original)
+      )
+    )
+    .limit(1);
+  if (!row) return; // no lo tenemos (anterior al CRM o de otra línea)
+  const ahora = new Date();
+  if (row.mediaAssetId) {
+    await db
+      .update(schema.mediaAsset)
+      .set({ caption: nuevo })
+      .where(eq(schema.mediaAsset.id, row.mediaAssetId));
+    await db.update(schema.message).set({ editedAt: ahora }).where(eq(schema.message.id, row.id));
+  } else {
+    await db
+      .update(schema.message)
+      .set({ text: nuevo, editedAt: ahora })
+      .where(eq(schema.message.id, row.id));
+  }
+  publish(organizationId, {
+    type: "message.edited",
+    data: { conversationId: row.conversationId, messageId: row.id },
+  });
+}
+
 export function serializeMessage(
   m: typeof schema.message.$inferSelect,
   media: typeof schema.mediaAsset.$inferSelect | null = null
@@ -649,6 +713,7 @@ export function serializeMessage(
     aiGenerated: m.aiGenerated,
     origin: m.origin,
     deletedAt: m.deletedAt ? m.deletedAt.toISOString() : null,
+    editedAt: m.editedAt ? m.editedAt.toISOString() : null,
     media: media
       ? {
           assetId: media.id,
