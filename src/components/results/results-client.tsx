@@ -106,7 +106,10 @@ export function ResultsClient({
         <RangePicker value={range} onChange={setRange} today={today} timezone={timezone} />
       </header>
 
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 sm:p-6">
+      {/* `relative`: el contenido solo-para-lectores (sr-only) es absoluto; sin
+          un ancestro posicionado se ubicaba contra la página y la estiraba
+          (doble scroll en Resultados). Así queda dentro de este scroll. */}
+      <div className="relative min-h-0 flex-1 space-y-4 overflow-y-auto p-3 sm:p-6">
         <SalesSection {...sales} currency={currency} />
         <AdsSection {...ads} />
         <BotSection {...bot} agenda={agenda} />

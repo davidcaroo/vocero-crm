@@ -81,9 +81,11 @@ export function TimeBars({
                     <div
                       className={cn(
                         "w-[70%] max-w-[24px] rounded-t-[4px] bg-brand transition-opacity",
-                        activo !== null && activo !== i && "opacity-45"
+                        activo !== null && activo !== i && "opacity-45",
                       )}
-                      style={{ height: `${Math.max(2, (p.value / tope) * 100)}%` }}
+                      style={{
+                        height: `${Math.max(2, (p.value / tope) * 100)}%`,
+                      }}
                     />
                   )}
                 </div>
@@ -101,7 +103,10 @@ export function TimeBars({
             )}
           </div>
 
-          <div className="relative mt-1 h-4 text-[11px] text-text-3" aria-hidden>
+          <div
+            className="relative mt-1 h-4 text-[11px] text-text-3"
+            aria-hidden
+          >
             {points.map((p, i) =>
               i % cada === 0 ? (
                 <span
@@ -111,30 +116,35 @@ export function TimeBars({
                 >
                   {etiqueta(p.bucket)}
                 </span>
-              ) : null
+              ) : null,
             )}
           </div>
 
-          <table className="sr-only">
-            <caption>{title}</caption>
-            <thead>
-              <tr>
-                <th scope="col">Fecha</th>
-                <th scope="col">{unit}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {points.map((p) => (
-                <tr key={p.bucket}>
-                  <td>{etiqueta(p.bucket)}</td>
-                  <td>
-                    {format(p.value)}
-                    {p.detail ? ` · ${p.detail}` : ""}
-                  </td>
+          {/* sr-only va en un div, no en la tabla: una tabla ignora el alto de
+              1px y crece con sus filas, y como queda absoluta fuera del marco
+              estiraba toda la página (doble scroll en Resultados). */}
+          <div className="sr-only">
+            <table>
+              <caption>{title}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Fecha</th>
+                  <th scope="col">{unit}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {points.map((p) => (
+                  <tr key={p.bucket}>
+                    <td>{etiqueta(p.bucket)}</td>
+                    <td>
+                      {format(p.value)}
+                      {p.detail ? ` · ${p.detail}` : ""}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       )}
     </figure>
@@ -157,9 +167,14 @@ function Tooltip({
   return (
     <div
       className="pointer-events-none absolute z-10 whitespace-nowrap rounded-md border border-border-strong bg-popover px-2 py-1 text-xs shadow-md"
-      style={{ ...anclaje(index, n), bottom: `calc(${Math.min(bottomPct, 100)}% + 6px)` }}
+      style={{
+        ...anclaje(index, n),
+        bottom: `calc(${Math.min(bottomPct, 100)}% + 6px)`,
+      }}
     >
-      <strong className="font-semibold text-foreground">{format(point.value)}</strong>
+      <strong className="font-semibold text-foreground">
+        {format(point.value)}
+      </strong>
       {point.detail && <span className="text-text-2"> · {point.detail}</span>}
       <span className="text-text-3"> · {etiqueta(point.bucket)}</span>
     </div>
@@ -191,7 +206,20 @@ export function escalaLimpia(max: number): number {
   return 10 * potencia;
 }
 
-const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const MESES = [
+  "ene",
+  "feb",
+  "mar",
+  "abr",
+  "may",
+  "jun",
+  "jul",
+  "ago",
+  "sep",
+  "oct",
+  "nov",
+  "dic",
+];
 
 /** `2026-08-13` → `13 ago` · `2026-08` → `ago 26`. */
 export function etiqueta(bucket: string): string {
