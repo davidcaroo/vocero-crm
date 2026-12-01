@@ -132,17 +132,37 @@ export type ContactDto = {
  * Bitácora de etapas
  * ============================================================ */
 
-/** Por qué se perdió un trato. Lista corta a propósito: una taxonomía larga
- *  se responde "otro" y deja de informar. */
-export type LossReason =
-  | "precio"
-  | "no_es_perfil"
-  | "sin_presupuesto"
-  | "eligio_otro"
-  | "nunca_contesto"
-  | "otro";
+/**
+ * Por qué se perdió un trato. Lista corta a propósito: una taxonomía larga se
+ * responde "otro" y deja de informar.
+ *
+ * 901: las cinco primeras salieron de las notas reales de Logincargo, donde
+ * 111 de 159 perdidos eran "otro" con el motivo escrito a mano ("solicita
+ * trabajo", "vincular vehículo", "op en Bogotá"…). Fuente única: el esquema,
+ * la API y el diálogo leen de aquí.
+ */
+export const LOSS_REASONS = [
+  "busca_empleo",
+  "ofrece_servicios",
+  "fuera_cobertura",
+  "servicio_no_ofrecido",
+  "no_interesado",
+  "precio",
+  "no_es_perfil",
+  "sin_presupuesto",
+  "eligio_otro",
+  "nunca_contesto",
+  "otro",
+] as const;
+
+export type LossReason = (typeof LOSS_REASONS)[number];
 
 export const LOSS_REASON_LABEL: Record<LossReason, string> = {
+  busca_empleo: "Busca empleo",
+  ofrece_servicios: "Ofrece servicios o vehículo",
+  fuera_cobertura: "Fuera de cobertura",
+  servicio_no_ofrecido: "Servicio que no hacemos",
+  no_interesado: "No le interesó",
   precio: "Le pareció caro",
   no_es_perfil: "No era el perfil",
   sin_presupuesto: "Sin presupuesto ahora",

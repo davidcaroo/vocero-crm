@@ -26,16 +26,21 @@ const MESSENGER_TAB: Tab = { href: "/settings/messenger", label: "Messenger" };
 /** 014 — "Instagram" solo si el canal está encendido con CHANNELS. */
 const INSTAGRAM_TAB: Tab = { href: "/settings/instagram", label: "Instagram" };
 
+/** 900 — "Auditoría" solo para el dueño y con la bandera AUDITORIA. */
+const AUDIT_TAB: Tab = { href: "/settings/audit", label: "Auditoría" };
+
 export function SettingsNav({
   agenda = false,
   atribucion = false,
   messenger = false,
   instagram = false,
+  auditoria = false,
 }: {
   agenda?: boolean;
   atribucion?: boolean;
   messenger?: boolean;
   instagram?: boolean;
+  auditoria?: boolean;
 }) {
   const pathname = usePathname();
   // Qué pestañas existen lo decide el servidor y baja por prop: este es un
@@ -48,6 +53,7 @@ export function SettingsNav({
     ...TABS.slice(1),
     ...(agenda ? [AGENDA_TAB] : []),
     ...(atribucion ? [ADS_TAB] : []),
+    ...(auditoria ? [AUDIT_TAB] : []),
   ];
   return (
     <nav className="flex shrink-0 gap-1 overflow-x-auto border-b p-2 sm:w-44 sm:flex-col sm:space-y-1 sm:overflow-visible sm:border-b-0 sm:border-r sm:p-3">

@@ -3,6 +3,7 @@ import { apiError, parseBody } from "@/lib/api";
 import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
 import { moverEtapaPorElCerebro } from "@/server/bot/stage";
 import { publish } from "@/server/events/bus";
+import { LOSS_REASONS } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +11,9 @@ const bodySchema = z.object({
   conversationId: z.string().min(1),
   /** Nombre de la etapa (como viene en `lead.nextStages` del contexto) o su id. */
   stage: z.string().min(1).max(200),
+  /** 901: solo para pasar a Perdido; ver `BOT_LOSS_REASONS`. */
+  lossReason: z.enum(LOSS_REASONS).optional(),
+  lossNote: z.string().max(500).optional(),
 });
 
 /**

@@ -5,6 +5,7 @@ import { getBranding } from "@/server/branding";
 import { agendaEnabled } from "@/server/agenda/flag";
 import { businessTimezone } from "@/server/analytics/period";
 import { ResultsClient } from "@/components/results/results-client";
+import { calidadEnabled } from "@/server/analytics/calidad-flag";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +32,8 @@ export default async function ResultsPage() {
       agenda={agendaEnabled()}
       today={todayInTz(new Date(), timezone)}
       timezone={timezone}
+      calidad={calidadEnabled()}
+      owner={session.role === "owner"}
     />
   );
 }

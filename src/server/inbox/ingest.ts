@@ -4,6 +4,7 @@ import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
 import { normalizeMx } from "@/lib/meta/client";
 import { publish } from "@/server/events/bus";
+import { recordAudit } from "@/server/audit/record";
 import { getCredentialsByPhoneNumberId } from "@/server/whatsapp/credentials";
 import { ensureAssetAvailable, saveMediaFile } from "@/server/whatsapp/media";
 import type { Channel } from "@/lib/channels";
@@ -492,6 +493,18 @@ async function ingestManualEcho(
       `[webhook] respuesta manual del dueño en ${conversation.id} — IA pausada (manual_reply)`
     );
   }
+  // 900: lo escrito desde la app del teléfono. El número es compartido: no se
+  // sabe qué persona fue, y la bitácora lo dice así.
+  await recordAudit({
+    organizationId,
+    action: "mensaje.enviado",
+    entityType: "conversation",
+    entityId: conversation.id,
+    after: { tipo: echo.type, texto: message.text },
+    reason: paused[0] ? "IA pausada por respuesta manual" : null,
+    actor: { type: "whatsapp_app" },
+    origin: "webhook",
+  });
 
   publish(organizationId, {
     type: "message.new",

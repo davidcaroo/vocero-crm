@@ -38,6 +38,12 @@ const envSchema = z.object({
   // conversacion, no se le reporta nada a Meta y la superficie da 404.
   // Ej.: ATRIBUCION=on
   ATRIBUCION: z.string().optional(),
+  // 900: auditoria (quien hizo que y cuando). Apagada por defecto; solo el
+  // dueño la ve en Ajustes -> Auditoria. Ej.: AUDITORIA=on
+  AUDITORIA: z.string().optional(),
+  // 901: bloques propios de Resultados (calidad de contactos, origen segun la
+  // ficha, inversion publicitaria). Apagada por defecto. Ej.: RESULTADOS_CALIDAD=on
+  RESULTADOS_CALIDAD: z.string().optional(),
   // 015: bases de los conectores. Solo se sobreescriben para apuntar a los
   // mocks en el self-test; en producción se usan las reales.
   ZOOM_BASE_URL: z.string().url().default("https://api.zoom.us/v2"),

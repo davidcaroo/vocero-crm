@@ -6,6 +6,7 @@ import { createSessionBooking } from "@/server/agenda/service";
 import { bookingErrorResponse, bookingPayload } from "@/server/agenda/http";
 import { getOrCreateContact, getOrCreateConversation } from "@/server/inbox/ingest";
 import { createLeadForContact } from "@/server/inbox/lead-activity";
+import { recordAudit } from "@/server/audit/record";
 
 export const dynamic = "force-dynamic";
 
@@ -56,6 +57,13 @@ export async function POST(req: Request) {
       notes: body.data.notes ?? "Agendada por un asesor",
       source: "manual",
       requireOffer: false,
+    });
+    await recordAudit({
+      organizationId,
+      action: "cita.creada",
+      entityType: "conversation",
+      entityId: conversation.id,
+      after: { inicio: body.data.startUtc, contactoNuevo: isNew, notas: body.data.notes ?? null },
     });
     return Response.json(
       {

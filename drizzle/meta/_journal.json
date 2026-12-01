@@ -134,6 +134,20 @@
       "when": 1795268703469,
       "tag": "0018_mensaje_editado",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795626096920,
+      "tag": "0019_auditoria",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796136354161,
+      "tag": "0020_gasto_publicitario",
+      "breakpoints": true
     }
   ]
 }

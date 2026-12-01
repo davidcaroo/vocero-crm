@@ -6,6 +6,7 @@ import { apiError, parseBody } from "@/lib/api";
 import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
 import { SendError } from "@/server/inbox/send";
 import { sendTemplate, TemplateError, templateErrorStatus } from "@/server/whatsapp/templates";
+import { recordAudit } from "@/server/audit/record";
 
 export const dynamic = "force-dynamic";
 
@@ -68,6 +69,13 @@ export async function POST(req: Request) {
       conversationId: body.data.conversationId,
       templateId: template.id,
       variables: body.data.variables,
+    });
+    await recordAudit({
+      organizationId,
+      action: "plantilla.enviada",
+      entityType: "conversation",
+      entityId: body.data.conversationId,
+      after: { plantilla: body.data.template, variables: body.data.variables },
     });
     return Response.json({ messageId: result.messageId });
   } catch (err) {

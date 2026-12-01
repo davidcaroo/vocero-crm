@@ -10,6 +10,8 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+// Relativo: drizzle-kit carga este archivo sin los alias de tsconfig.
+import { LOSS_REASONS } from "../types";
 
 /**
  * Tiempo: todas las columnas son `timestamp without time zone` y el marco es
@@ -312,16 +314,9 @@ export const leadStageEvent = pgTable(
     /** true = fecha SEMBRADA en la migración, no observada. Cuenta para los
      *  totales pero jamás para promedios de tiempo. */
     approximate: boolean("approximate").notNull().default(false),
-    lossReason: text("loss_reason", {
-      enum: [
-        "precio",
-        "no_es_perfil",
-        "sin_presupuesto",
-        "eligio_otro",
-        "nunca_contesto",
-        "otro",
-      ],
-    }),
+    // El catálogo vive en lib/types (`LOSS_REASONS`); la columna es text, así
+    // que ampliarlo no pide migración.
+    lossReason: text("loss_reason", { enum: LOSS_REASONS }),
     lossNote: text("loss_note"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
@@ -1069,10 +1064,52 @@ export const capiSettings = pgTable(
     status: text("status", { enum: ["connected", "error"] })
       .notNull()
       .default("connected"),
+    /**
+     * 901 — Cuenta publicitaria de la que se lee el gasto (solo dígitos, sin
+     * `act_`). Usa el MISMO token de arriba: NULL = no se lee gasto.
+     */
+    adAccountId: text("ad_account_id"),
+    /** Última sincronización del gasto que funcionó, y el último error si lo hubo. */
+    spendSyncedAt: timestamp("spend_synced_at"),
+    spendError: text("spend_error"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (t) => [uniqueIndex("capi_settings_org_uq").on(t.organizationId)]
+);
+
+/**
+ * 901 — Gasto publicitario por anuncio y día, copiado de Meta Insights.
+ * Copia y no consulta en vivo: Resultados no puede depender de que Meta
+ * responda, y el gasto de un día viejo ya no cambia. Los últimos días sí se
+ * corrigen: la sincronización los vuelve a escribir (UNIQUE + upsert).
+ */
+export const adSpendDaily = pgTable(
+  "ad_spend_daily",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    /** Día en la zona de la cuenta publicitaria, `YYYY-MM-DD`. */
+    day: text("day").notNull(),
+    campaignId: text("campaign_id").notNull(),
+    campaignName: text("campaign_name"),
+    /** OUTCOME_LEADS, OUTCOME_TRAFFIC…: decide si cuenta para costo por contacto. */
+    objective: text("objective"),
+    adId: text("ad_id").notNull(),
+    adName: text("ad_name"),
+    /** En CENTAVOS enteros de la moneda de la cuenta. */
+    spendCents: integer("spend_cents").notNull(),
+    impressions: integer("impressions").notNull().default(0),
+    clicks: integer("clicks").notNull().default(0),
+    currency: text("currency"),
+    syncedAt: timestamp("synced_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("ad_spend_org_day_ad_uq").on(t.organizationId, t.day, t.adId),
+    index("ad_spend_org_day_idx").on(t.organizationId, t.day),
+  ]
 );
 
 /* ============================================================
@@ -1099,4 +1136,53 @@ export const quickReply = pgTable(
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (t) => [uniqueIndex("quick_reply_org_atajo_uq").on(t.organizationId, t.atajo)]
+);
+
+/* ============================================================
+ * 900 — Auditoría (módulo propio, bandera AUDITORIA; solo Logincargo)
+ * ============================================================ */
+
+/**
+ * Bitácora de quién hizo qué y cuándo. SOLO se agrega: un trigger de la
+ * migración rechaza UPDATE, DELETE y TRUNCATE, y cada fila encadena el hash de
+ * la anterior (por organización) para que cualquier manipulación se note.
+ * Sin FK a propósito: borrar una cuenta o una organización no puede arrastrar
+ * la evidencia (y el trigger lo impediría de todos modos).
+ */
+export const auditEvent = pgTable(
+  "audit_event",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    /** 1, 2, 3… por organización: un hueco o un salto se ve a simple vista. */
+    seq: integer("seq").notNull(),
+    /** Reloj de Postgres (UTC), nunca el del navegador. */
+    occurredAt: timestamp("occurred_at").notNull(),
+    actorType: text("actor_type", {
+      enum: ["usuario", "agente", "asesor", "whatsapp_app", "sistema"],
+    }).notNull(),
+    actorUserId: text("actor_user_id"),
+    /** Nombre y correo EN ESE MOMENTO: sobrevive al renombre o al borrado. */
+    actorLabel: text("actor_label").notNull(),
+    action: text("action").notNull(),
+    entityType: text("entity_type").notNull(),
+    entityId: text("entity_id"),
+    entityLabel: text("entity_label"),
+    contactId: text("contact_id"),
+    before: jsonb("before"),
+    after: jsonb("after"),
+    reason: text("reason"),
+    origin: text("origin", {
+      enum: ["web", "bot_api", "webhook", "worker", "historico"],
+    }).notNull(),
+    ip: text("ip"),
+    userAgent: text("user_agent"),
+    prevHash: text("prev_hash").notNull(),
+    hash: text("hash").notNull(),
+  },
+  (t) => [
+    uniqueIndex("audit_org_seq_uq").on(t.organizationId, t.seq),
+    index("audit_org_time_idx").on(t.organizationId, t.occurredAt),
+    index("audit_org_contact_idx").on(t.organizationId, t.contactId),
+  ]
 );

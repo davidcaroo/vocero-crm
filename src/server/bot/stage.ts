@@ -4,6 +4,14 @@ import { asc, eq } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { moveLeadToStage } from "@/server/leads/stage-history";
+import type { LossReason } from "@/lib/types";
+
+/**
+ * 901 — Los únicos motivos con los que el cerebro puede pasar a alguien a
+ * Perdido (decisión del dueño de Logincargo, 1-dic-2026). Todo lo demás sigue
+ * siendo decisión de una persona.
+ */
+export const BOT_LOSS_REASONS: readonly LossReason[] = ["busca_empleo", "ofrece_servicios"];
 
 /**
  * 038 — El cerebro mueve la etapa del lead (`POST /api/bot/stage`).
@@ -78,6 +86,8 @@ export async function moverEtapaPorElCerebro(input: {
   organizationId: string;
   conversationId: string;
   stage: string;
+  lossReason?: LossReason;
+  lossNote?: string;
 }): Promise<ResultadoEtapa> {
   const db = getDb();
   const { organizationId } = input;
@@ -138,7 +148,11 @@ export async function moverEtapaPorElCerebro(input: {
   }
 
   const siguientes = etapasSiguientes(stages, lead.stageId);
-  const destino = resolverEtapa(input.stage, stages);
+  // Con motivo de pérdida, el destino es la etapa perdida se llame como se
+  // llame: el cerebro no tiene por qué saber cómo la bautizó el negocio.
+  const destino = input.lossReason
+    ? (stages.find((s) => s.kind === "lost") ?? null)
+    : resolverEtapa(input.stage, stages);
   if (!destino) {
     return {
       ok: false,
@@ -148,9 +162,22 @@ export async function moverEtapaPorElCerebro(input: {
     };
   }
 
+  // 901: la única salida hacia Perdido que tiene el cerebro. Solo con un
+  // motivo de la lista corta, inequívoca (busca empleo, ofrece su vehículo):
+  // eso no es un cliente que se pierde, es alguien que no era cliente.
+  const aPerdido = destino.kind === "lost" && destino.id !== lead.stageId;
+  if (aPerdido && !(input.lossReason && BOT_LOSS_REASONS.includes(input.lossReason))) {
+    return {
+      ok: false,
+      status: 409,
+      code: "etapa_no_permitida",
+      message: `Solo puedes pasar a «${destino.name}» a quien busca empleo (lossReason "busca_empleo") u ofrece sus servicios o su vehículo ("ofrece_servicios"). ${listaParaElModelo(siguientes)}`,
+    };
+  }
+
   // Pedir la etapa en la que ya está no es un error: es un reintento, o el
   // modelo confirmando. La puerta lo contesta con `changed: false`.
-  if (destino.id !== lead.stageId && !siguientes.some((s) => s.id === destino.id)) {
+  if (!aPerdido && destino.id !== lead.stageId && !siguientes.some((s) => s.id === destino.id)) {
     return {
       ok: false,
       status: 409,
@@ -164,6 +191,7 @@ export async function moverEtapaPorElCerebro(input: {
     leadId: lead.id,
     toStageId: destino.id,
     source: "bot",
+    ...(aPerdido ? { lossReason: input.lossReason, lossNote: input.lossNote ?? "Clasificado por el agente" } : {}),
     extra: { lastActivityAt: new Date() },
   });
   if (!res.ok) {

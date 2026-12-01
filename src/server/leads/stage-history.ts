@@ -4,6 +4,7 @@ import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
 import type { LossReason, StageChangeSource } from "@/lib/types";
 import { reportStageChange } from "@/server/attribution/conversions";
+import { auditContext, recordAudit, type Actor } from "@/server/audit/record";
 
 /**
  * La ÚNICA puerta que escribe `lead.stage_id`.
@@ -59,6 +60,8 @@ export async function moveLeadToStage(input: MoveInput): Promise<MoveResult> {
   // llamada de red dentro de la transacción la mantendría abierta mientras
   // Meta piensa, y una conversión jamás vale una transacción larga.
   let toStageKind: "open" | "won" | "lost" | null = null;
+  // `as`: se asigna dentro de la transacción y TS no lo ve desde aquí.
+  let names = null as { from: string | null; to: string } | null;
 
   const result = await db.transaction(async (tx) => {
     const leadRows = await tx
@@ -97,6 +100,7 @@ export async function moveLeadToStage(input: MoveInput): Promise<MoveResult> {
 
     const changed = current.lead.stageId !== target.id;
     toStageKind = target.kind;
+    names = { from: current.stage?.name ?? null, to: target.name };
 
     // El motivo se exige al ENTRAR a la etapa perdida. Reordenar una tarjeta
     // que ya estaba ahí no vuelve a preguntar.
@@ -151,6 +155,23 @@ export async function moveLeadToStage(input: MoveInput): Promise<MoveResult> {
   // que el negocio marcó como "lead calificado" o a una etapa ganada se le
   // reporta a Meta. Best-effort y ya fuera de la transacción: un fallo aquí
   // jamás puede costar el movimiento del lead, que ya está en firme.
+  // 900 — Auditoría (no-op si está apagada; nunca lanza).
+  if (result.ok && result.changed && names) {
+    await recordAudit({
+      organizationId: input.organizationId,
+      action: "lead.etapa_cambiada",
+      entityType: "lead",
+      entityId: result.lead.id,
+      before: { etapa: names.from },
+      after: { etapa: names.to },
+      reason:
+        toStageKind === "lost"
+          ? [input.lossReason, input.lossNote].filter(Boolean).join(" · ") || null
+          : null,
+      actor: stageActor(input),
+    });
+  }
+
   if (result.ok && result.changed && toStageKind !== null) {
     await reportStageChange({
       organizationId: input.organizationId,
@@ -162,6 +183,16 @@ export async function moveLeadToStage(input: MoveInput): Promise<MoveResult> {
   }
 
   return result;
+}
+
+/** Quién movió: la persona, el agente, o lo que diga la petición en curso. */
+function stageActor(input: {
+  actorUserId?: string | null;
+  source?: StageChangeSource;
+}): Actor | undefined {
+  if (input.actorUserId) return { type: "usuario", userId: input.actorUserId };
+  if (input.source === "bot") return auditContext.getStore()?.actor ?? { type: "agente" };
+  return undefined;
 }
 
 /**
@@ -219,6 +250,15 @@ export async function recordLeadCreated(input: {
     // con motivo, y aquí nunca hay uno que capturar.
     lossReason: null,
     lossNote: null,
+  });
+
+  await recordAudit({
+    organizationId: input.organizationId,
+    action: "lead.creado",
+    entityType: "lead",
+    entityId: input.leadId,
+    after: { etapa: s.name },
+    actor: stageActor({ actorUserId: input.actorUserId, source: input.source }),
   });
 }
 

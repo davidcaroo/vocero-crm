@@ -42,7 +42,7 @@ export function LossReasonDialog({
           qué cambiar: sin él, la gráfica de pérdidas no dice nada.
         </p>
 
-        <div className="space-y-2">
+        <div className="grid gap-2 sm:grid-cols-2">
           {REASONS.map((r) => (
             <button
               key={r}
@@ -62,7 +62,7 @@ export function LossReasonDialog({
 
         <div className="mt-3 space-y-1.5">
           <label className="text-sm font-medium" htmlFor="loss-note">
-            Nota (opcional)
+            {reason === "otro" ? "Nota (cuéntanos cuál fue)" : "Nota (opcional)"}
           </label>
           <Textarea
             id="loss-note"
@@ -79,7 +79,8 @@ export function LossReasonDialog({
             Cancelar
           </Button>
           <Button
-            disabled={!reason}
+            // «Otro» sin nota no le dice nada a nadie: era el 70 % en Logincargo.
+            disabled={!reason || (reason === "otro" && note.trim().length < 3)}
             onClick={() => reason && onConfirm(reason, note.trim())}
           >
             Marcar como perdido

@@ -4,6 +4,7 @@ import { getDb, schema } from "@/lib/db";
 import { apiError, parseBody } from "@/lib/api";
 import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
 import { upsertFicha } from "@/server/bot/ficha";
+import { recordAudit } from "@/server/audit/record";
 
 export const dynamic = "force-dynamic";
 
@@ -51,5 +52,12 @@ export async function PUT(req: Request) {
     ficha: body.data.ficha,
   });
   if (!result) return apiError(404, "not_found", "Contacto no encontrado");
+  await recordAudit({
+    organizationId,
+    action: "contacto.ficha_actualizada",
+    entityType: "contact",
+    entityId: rows[0].contactId,
+    after: body.data.ficha,
+  });
   return Response.json(result);
 }

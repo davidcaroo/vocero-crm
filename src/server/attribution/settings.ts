@@ -17,6 +17,10 @@ export type CapiSettings = {
   token: string;
   qualifiedStageId: string | null;
   status: "connected" | "error";
+  /** 901 — gasto publicitario. */
+  adAccountId: string | null;
+  spendSyncedAt: Date | null;
+  spendError: string | null;
 };
 
 /** Lo que puede ver el cliente. El token NUNCA sale: solo sus últimos 4. */
@@ -25,6 +29,9 @@ export type CapiSettingsView = {
   status: "connected" | "error";
   tokenLast4: string;
   qualifiedStageId: string | null;
+  adAccountId: string | null;
+  spendSyncedAt: string | null;
+  spendError: string | null;
 };
 
 export async function getCapiSettings(
@@ -47,6 +54,9 @@ export async function getCapiSettings(
     }),
     qualifiedStageId: row.qualifiedStageId,
     status: row.status,
+    adAccountId: row.adAccountId,
+    spendSyncedAt: row.spendSyncedAt,
+    spendError: row.spendError,
   };
 }
 
@@ -60,6 +70,9 @@ export async function getCapiSettingsView(
     status: settings.status,
     tokenLast4: settings.token.slice(-4),
     qualifiedStageId: settings.qualifiedStageId,
+    adAccountId: settings.adAccountId,
+    spendSyncedAt: settings.spendSyncedAt?.toISOString() ?? null,
+    spendError: settings.spendError,
   };
 }
 
@@ -68,6 +81,8 @@ export async function saveCapiSettings(input: {
   datasetId: string;
   token: string;
   qualifiedStageId: string | null;
+  /** undefined = no tocar la que ya hay; null = quitarla. */
+  adAccountId?: string | null;
 }): Promise<void> {
   const db = getDb();
   const enc = encryptSecret(input.token);
@@ -81,6 +96,7 @@ export async function saveCapiSettings(input: {
       tokenIv: enc.iv,
       tokenTag: enc.tag,
       qualifiedStageId: input.qualifiedStageId,
+      adAccountId: input.adAccountId ?? null,
       status: "connected",
     })
     .onConflictDoUpdate({
@@ -91,6 +107,7 @@ export async function saveCapiSettings(input: {
         tokenIv: enc.iv,
         tokenTag: enc.tag,
         qualifiedStageId: input.qualifiedStageId,
+        ...(input.adAccountId !== undefined ? { adAccountId: input.adAccountId } : {}),
         status: "connected",
         updatedAt: new Date(),
       },

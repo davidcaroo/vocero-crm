@@ -23,7 +23,12 @@ type Capi = {
   status: "connected" | "error";
   tokenLast4: string;
   qualifiedStageId: string | null;
+  adAccountId: string | null;
+  spendSyncedAt: string | null;
+  spendError: string | null;
 };
+
+type SpendResult = { ok: true; rows: number; totalCents: number } | { ok: false; reason: string };
 
 type Stage = { id: string; name: string; kind: "open" | "won" | "lost" };
 
@@ -72,6 +77,9 @@ export function AdsClient() {
   const [saved, setSaved] = useState(false);
   const [reportados, setReportados] = useState<Record<string, number>>({});
   const [error, setError] = useState<string | null>(null);
+  const [adAccountId, setAdAccountId] = useState("");
+  const [spendBusy, setSpendBusy] = useState(false);
+  const [spendResult, setSpendResult] = useState<SpendResult | null>(null);
 
   const loadActivity = useCallback(async () => {
     const res = await fetch("/api/settings/capi/events").catch(() => null);
@@ -91,6 +99,7 @@ export function AdsClient() {
         setCapi(data.capi);
         setDatasetId(data.capi?.datasetId ?? "");
         setQualifiedStageId(data.capi?.qualifiedStageId ?? "");
+        setAdAccountId(data.capi?.adAccountId ?? "");
       }
       if (stg?.ok) {
         const data = (await stg.json()) as { stages: Stage[] };
@@ -134,6 +143,27 @@ export function AdsClient() {
       const data = (await cfg.json()) as { capi: Capi | null };
       setCapi(data.capi);
     }
+  }
+
+  /** 901 — guardar la cuenta ya prueba la lectura; el botón solo vuelve a probar. */
+  async function spend(method: "PUT" | "POST") {
+    setSpendBusy(true);
+    setSpendResult(null);
+    const res = await fetch("/api/settings/capi/spend", {
+      method,
+      headers: { "content-type": "application/json" },
+      ...(method === "PUT" ? { body: JSON.stringify({ adAccountId: adAccountId.trim() || null }) } : {}),
+    }).catch(() => null);
+    const body = (await res?.json().catch(() => null)) as
+      | (SpendResult & { error?: { message?: string } })
+      | null;
+    setSpendBusy(false);
+    if (body?.error?.message) setSpendResult({ ok: false, reason: body.error.message });
+    else if (body && "ok" in body) setSpendResult(body);
+    else if (res?.ok) setSpendResult(null);
+    else setSpendResult({ ok: false, reason: "No se pudo contactar al servidor." });
+    const cfg = await fetch("/api/settings/capi").catch(() => null);
+    if (cfg?.ok) setCapi(((await cfg.json()) as { capi: Capi | null }).capi);
   }
 
   async function disconnect() {
@@ -246,6 +276,66 @@ export function AdsClient() {
           </div>
         </CardContent>
       </Card>
+
+      {capi ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Inversión publicitaria</CardTitle>
+            <CardDescription>
+              Para ver en Resultados cuánto se ha invertido y cuánto cuesta cada
+              contacto. Usa el mismo token de arriba; necesita permiso para leer
+              tu cuenta publicitaria. Se actualiza solo cada 6 horas.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="ads-account">ID de la cuenta publicitaria</Label>
+              <Input
+                id="ads-account"
+                value={adAccountId}
+                onChange={(e) => setAdAccountId(e.target.value)}
+                placeholder="1379324550855738"
+                inputMode="numeric"
+              />
+              <p className="text-xs text-muted-foreground">
+                Administrador de anuncios → el número junto al nombre de la cuenta
+                (con o sin «act_»).
+              </p>
+            </div>
+
+            {spendResult ? (
+              spendResult.ok ? (
+                <p className="text-sm text-success-text" role="status">
+                  Lectura correcta: {spendResult.rows} registro(s) de gasto actualizados.
+                </p>
+              ) : (
+                <p className="text-sm text-danger-text" role="alert">
+                  {spendResult.reason}
+                </p>
+              )
+            ) : capi.spendError ? (
+              <p className="text-sm text-danger-text" role="alert">
+                {capi.spendError}
+              </p>
+            ) : capi.spendSyncedAt ? (
+              <p className="text-sm text-muted-foreground">
+                Última lectura: {new Date(capi.spendSyncedAt).toLocaleString("es-CO")}
+              </p>
+            ) : null}
+
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={() => void spend("PUT")} disabled={spendBusy}>
+                {spendBusy ? "Leyendo…" : "Guardar"}
+              </Button>
+              {capi.adAccountId ? (
+                <Button variant="outline" onClick={() => void spend("POST")} disabled={spendBusy}>
+                  Probar lectura de gasto
+                </Button>
+              ) : null}
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card>
         <CardHeader>

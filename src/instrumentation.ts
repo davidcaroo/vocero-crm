@@ -10,5 +10,8 @@ export async function register(): Promise<void> {
     );
     await checkMediaDir();
     await cleanupOrphanRuns();
+    // 901: gasto publicitario cada 6 h (no-op sin ATRIBUCION ni cuenta puesta).
+    const { startAdSpendScheduler } = await import("./server/attribution/ad-spend");
+    startAdSpendScheduler();
   }
 }

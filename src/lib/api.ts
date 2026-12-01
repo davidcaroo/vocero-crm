@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { requireSession, UnauthorizedError, type SessionContext } from "@/lib/auth/session";
+import { runAudited } from "@/server/audit/routes";
 
 /** Respuesta de error estándar de la API interna (contrato api.md). */
 export function apiError(
@@ -28,7 +29,8 @@ export function withAuth<Args extends unknown[]>(
       throw err;
     }
     try {
-      return await handler(session, ...args);
+      // 900: quién actúa queda en el contexto de auditoría (no-op si está apagada).
+      return await runAudited(session, args, () => handler(session, ...args));
     } catch (err) {
       console.error("[api] error no controlado:", err);
       return apiError(500, "internal", "Error interno");

@@ -5,6 +5,7 @@ import { apiError, parseBody } from "@/lib/api";
 import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
 import { publish } from "@/server/events/bus";
 import { toHandoffReason } from "@/server/bot/handoff";
+import { recordAudit } from "@/server/audit/record";
 
 export const dynamic = "force-dynamic";
 
@@ -67,6 +68,13 @@ export async function POST(req: Request) {
     publish(organizationId, {
       type: "conversation.updated",
       data: { conversation: { id: conv.id } },
+    });
+    await recordAudit({
+      organizationId,
+      action: "conversacion.escalada",
+      entityType: "conversation",
+      entityId: conv.id,
+      reason: body.data.reason ?? null,
     });
   }
   return Response.json({ ok: true });

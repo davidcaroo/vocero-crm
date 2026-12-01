@@ -3,6 +3,8 @@ import { getDb, schema } from "@/lib/db";
 import { apiError } from "@/lib/api";
 import { checkRateLimit, clientIp } from "@/lib/rate-limit";
 import { markBotSeen } from "@/server/bot/status";
+import { auditoriaEnabled } from "@/server/audit/flag";
+import { auditContext, botActor, contextFromRequest } from "@/server/audit/record";
 
 /**
  * Autenticación de la API de servicio `/api/bot/*`.
@@ -60,6 +62,11 @@ export function requireBotKey(req: Request): Response | null {
   markBotSeen();
   const rl = checkRateLimit("bot-api", BOT_API_BUDGET);
   if (!rl.allowed) return apiError(429, "rate_limited", "Demasiadas solicitudes");
+  // 900: de aquí en adelante, en esta petición, quien actúa es el agente (o el
+  // asesor, si Nea lo declara con `X-Actor`). Sin efecto si la auditoría está apagada.
+  if (auditoriaEnabled()) {
+    auditContext.enterWith(contextFromRequest(req, botActor(req), "bot_api"));
+  }
   return null;
 }
 

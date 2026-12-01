@@ -2,6 +2,7 @@ import { and, eq, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { publish } from "@/server/events/bus";
+import { recordAudit } from "@/server/audit/record";
 import {
   getOrCreateContactByIdentity,
   IG_PREFIX,
@@ -413,6 +414,16 @@ async function ingestIgManualEcho(input: {
       `[ig] respuesta manual del dueño en ${conversation.id} — IA pausada (manual_reply)`
     );
   }
+  await recordAudit({
+    organizationId: input.organizationId,
+    action: "mensaje.enviado",
+    entityType: "conversation",
+    entityId: conversation.id,
+    after: { canal: "instagram", texto: inserted[0].text },
+    reason: paused[0] ? "IA pausada por respuesta manual" : null,
+    actor: { type: "whatsapp_app", label: "Instagram (app del negocio)" },
+    origin: "webhook",
+  });
 
   publish(input.organizationId, {
     type: "message.new",

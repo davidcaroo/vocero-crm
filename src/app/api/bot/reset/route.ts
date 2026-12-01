@@ -5,6 +5,7 @@ import { apiError, parseBody } from "@/lib/api";
 import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
 import { publish } from "@/server/events/bus";
 import { moveLeadToStage } from "@/server/leads/stage-history";
+import { recordAudit } from "@/server/audit/record";
 
 export const dynamic = "force-dynamic";
 
@@ -89,6 +90,12 @@ export async function POST(req: Request) {
     console.warn(`[bot/reset] reinicio de etapa falló: ${err}`);
   }
 
+  await recordAudit({
+    organizationId,
+    action: "conversacion.reiniciada",
+    entityType: "conversation",
+    entityId: conv.id,
+  });
   publish(organizationId, {
     type: "conversation.updated",
     data: { conversation: { id: conv.id } },

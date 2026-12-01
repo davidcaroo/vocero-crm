@@ -10,6 +10,7 @@ import {
   rescheduleForConversation,
 } from "@/server/agenda/service";
 import { bookingErrorResponse, bookingPayload } from "@/server/agenda/http";
+import { recordAudit } from "@/server/audit/record";
 
 export const dynamic = "force-dynamic";
 
@@ -114,6 +115,13 @@ export async function POST(req: Request) {
       // La regla innegociable: el agente solo reserva lo que ya ofreció.
       requireOffer: true,
     });
+    await recordAudit({
+      organizationId: gate.organizationId,
+      action: "cita.creada",
+      entityType: "conversation",
+      entityId: body.data.conversationId,
+      after: { inicio: body.data.startUtc, notas: body.data.notes ?? null },
+    });
     return Response.json(bookingPayload(result), { status: 201 });
   } catch (err) {
     return bookingErrorResponse(err);
@@ -134,6 +142,13 @@ export async function PATCH(req: Request) {
       startUtc: body.data.startUtc,
     });
     // 200 y no 201: mover una cita no crea un recurso nuevo.
+    await recordAudit({
+      organizationId: gate.organizationId,
+      action: "cita.reprogramada",
+      entityType: "conversation",
+      entityId: body.data.conversationId,
+      after: { inicio: body.data.startUtc },
+    });
     return Response.json(bookingPayload(result));
   } catch (err) {
     return bookingErrorResponse(err);

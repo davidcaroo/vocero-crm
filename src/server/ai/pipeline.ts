@@ -6,6 +6,7 @@ import { moveLeadToStage as moveLeadThroughHistory } from "@/server/leads/stage-
 import { getEnv, isAiConfigured } from "@/lib/env";
 import { chatJson, type ChatMessage } from "@/lib/ai";
 import { publish } from "@/server/events/bus";
+import { recordAudit } from "@/server/audit/record";
 import { isWindowOpen } from "@/server/inbox/window";
 import { SendError, sendText } from "@/server/inbox/send";
 import {
@@ -377,6 +378,14 @@ export async function applyHandoff(
     data: {
       conversation: { id: conversationId, handoffReason: reason },
     },
+  });
+  await recordAudit({
+    organizationId,
+    action: "conversacion.escalada",
+    entityType: "conversation",
+    entityId: conversationId,
+    reason,
+    actor: { type: "agente" },
   });
 }
 

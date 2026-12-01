@@ -31,6 +31,10 @@ const prefixes = {
   capiSettings: "capi",
   // 049 — respuestas rápidas
   quickReply: "qr",
+  // 900 — auditoría
+  auditEvent: "aud",
+  // 901 — gasto publicitario
+  adSpendDaily: "asd",
 } as const;
 
 export type IdKind = keyof typeof prefixes;

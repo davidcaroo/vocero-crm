@@ -12,6 +12,10 @@ import { BotSection } from "./bot-section";
 import { HygieneSection } from "./hygiene-section";
 import { defaultRange, RangePicker, type Range } from "./range-picker";
 import { SalesSection } from "./sales-section";
+import { QualitySection } from "./quality-section";
+import { GeoSection } from "./geo-section";
+import { SpendSection } from "./spend-section";
+import type { GeoBlockDto, QualityBlockDto, SpendBlockDto } from "@/lib/analytics-calidad";
 
 type Block<T> = { data: T | null; loading: boolean; error: string | null };
 
@@ -65,9 +69,14 @@ export function ResultsClient({
   agenda,
   today,
   timezone,
+  calidad = false,
+  owner = false,
 }: {
   currency: string;
   agenda: boolean;
+  /** 901 — bloques de calidad, origen e inversión (bandera RESULTADOS_CALIDAD). */
+  calidad?: boolean;
+  owner?: boolean;
   /** Hoy en la zona del negocio (`YYYY-MM-DD`), resuelto en el servidor. */
   today: string;
   timezone: string;
@@ -77,6 +86,11 @@ export function ResultsClient({
   const [ads, setAds] = useState<Block<AdsBlockDto>>(inicial);
   const [bot, setBot] = useState<Block<BotBlockDto>>(inicial);
   const [hygiene, setHygiene] = useState<Block<HygieneBlockDto>>(inicial);
+  const [quality, setQuality] = useState<Block<QualityBlockDto>>(inicial);
+  const [geo, setGeo] = useState<Block<GeoBlockDto>>(inicial);
+  const [spend, setSpend] = useState<Block<SpendBlockDto>>(inicial);
+  // Sube al reclasificar motivos: vuelve a pedir los bloques que dependen de ellos.
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     const ctl = new AbortController();
@@ -84,8 +98,13 @@ export function ResultsClient({
     void cargar(`/api/analytics/sales?${q}`, setSales, ctl.signal);
     void cargar(`/api/analytics/ads?${q}`, setAds, ctl.signal);
     void cargar(`/api/analytics/bot?${q}`, setBot, ctl.signal);
+    if (calidad) {
+      void cargar(`/api/analytics/quality?${q}`, setQuality, ctl.signal);
+      void cargar(`/api/analytics/geo?${q}`, setGeo, ctl.signal);
+      void cargar(`/api/analytics/spend?${q}`, setSpend, ctl.signal);
+    }
     return () => ctl.abort();
-  }, [range]);
+  }, [range, calidad, version]);
 
   // La higiene describe el AHORA: no depende del rango elegido.
   useEffect(() => {
@@ -110,8 +129,13 @@ export function ResultsClient({
           un ancestro posicionado se ubicaba contra la página y la estiraba
           (doble scroll en Resultados). Así queda dentro de este scroll. */}
       <div className="relative min-h-0 flex-1 space-y-4 overflow-y-auto p-3 sm:p-6">
+        {calidad && (
+          <QualitySection {...quality} owner={owner} onChanged={() => setVersion((v) => v + 1)} />
+        )}
+        {calidad && <SpendSection {...spend} />}
         <SalesSection {...sales} currency={currency} />
         <AdsSection {...ads} />
+        {calidad && <GeoSection {...geo} />}
         <BotSection {...bot} agenda={agenda} />
         <HygieneSection {...hygiene} currency={currency} />
       </div>

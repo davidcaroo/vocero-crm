@@ -78,6 +78,55 @@ export async function GET(req: Request, ctx: Params) {
   const token = bearerToken(req);
   if (token.endsWith("-invalid")) return invalidTokenResponse();
 
+  // 901 — GET act_{id}/insights → gasto por anuncio y día. Fijo y
+  // determinista: 3 días (hoy y los 2 anteriores) × 2 anuncios, uno de
+  // mensajes (MOCK-AD-LEADS, $10.000/día) y uno de alcance ($2.000/día).
+  // Un token que termina en "-noads" responde como Meta sin `ads_read`.
+  if (path.length === 2 && path[0]!.startsWith("act_") && path[1] === "insights") {
+    if (token.endsWith("-noads")) {
+      return Response.json(
+        {
+          error: {
+            message: "(#200) Ad account owner has NOT grant ads_management or ads_read permission",
+            type: "OAuthException",
+            code: 200,
+          },
+        },
+        { status: 403 }
+      );
+    }
+    const dia = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+    const data = [0, 1, 2].flatMap((n) => [
+      {
+        date_start: dia(n),
+        date_stop: dia(n),
+        campaign_id: "MOCK-CAMP-LEADS",
+        campaign_name: "LEADS | Prueba",
+        objective: "OUTCOME_LEADS",
+        ad_id: "MOCK-AD-LEADS",
+        ad_name: "Anuncio de mensajes",
+        spend: "10000",
+        impressions: "1500",
+        clicks: "40",
+        account_currency: "COP",
+      },
+      {
+        date_start: dia(n),
+        date_stop: dia(n),
+        campaign_id: "MOCK-CAMP-ALCANCE",
+        campaign_name: "ALCANCE | Prueba",
+        objective: "OUTCOME_TRAFFIC",
+        ad_id: "MOCK-AD-ALCANCE",
+        ad_name: "Anuncio de alcance",
+        spend: "2000",
+        impressions: "5000",
+        clicks: "12",
+        account_currency: "COP",
+      },
+    ]);
+    return Response.json({ data, paging: { cursors: { before: "a", after: "b" } } });
+  }
+
   // GET {wabaId}/message_templates → lista para el sync
   if (path.length === 2 && path[1] === "message_templates") {
     const state = getWaMockState();
