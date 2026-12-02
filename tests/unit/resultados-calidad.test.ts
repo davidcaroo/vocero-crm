@@ -42,7 +42,7 @@ describe("901 reclasificación de perdidos por su nota", () => {
 describe("901 categoría de cada contacto", () => {
   const now = new Date("2026-12-01T12:00:00Z");
   const hace = (d: number) => new Date(now.getTime() - d * 86_400_000);
-  const base = { stageKind: "open" as const, lossReason: null, tipo: null, lastSeenAt: hace(1) };
+  const base = { stageKind: "open" as const, lossReason: null, tipo: null, lastSeenAt: hace(1), qualified: false };
 
   it("el desenlace manda: ganado es cliente; perdido, según su motivo", () => {
     expect(categorize({ ...base, stageKind: "won" }, now)).toBe("cliente");
@@ -57,6 +57,11 @@ describe("901 categoría de cada contacto", () => {
     expect(categorize({ ...base, tipo: "prospecto" }, now)).toBe("activo");
     expect(categorize({ ...base, lastSeenAt: hace(4) }, now)).toBe("abandono");
     expect(categorize({ ...base, lastSeenAt: null }, now)).toBe("abandono");
+  });
+
+  it("quien ya se calificó es prospecto real aunque esté callado; si se perdió, manda el motivo", () => {
+    expect(categorize({ ...base, qualified: true, lastSeenAt: hace(30) }, now)).toBe("calificado");
+    expect(categorize({ ...base, qualified: true, stageKind: "lost", lossReason: "nunca_contesto" }, now)).toBe("no_contesta");
   });
 });
 

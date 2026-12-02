@@ -245,14 +245,14 @@ export function InformeClient() {
 
           <div className="grid grid-cols-2 gap-5">
             <section>
-              <H2>Seguimiento al cierre de la semana</H2>
+              <H2>Seguimiento a hoy</H2>
               <ul className="space-y-1">
                 {data.followUp.map((s) => (
                   <li key={s.name} className="flex justify-between gap-2">
                     <span>{s.name}</span>
                     <span className="tabular-nums">
                       {s.total}
-                      {s.inactive > 0 && <span className="text-warning-text"> · {s.inactive} sin movimiento (+3 días)</span>}
+                      {s.inactive > 0 && <span className="text-warning-text"> · {s.inactive} sin escribir (+3 días)</span>}
                     </span>
                   </li>
                 ))}

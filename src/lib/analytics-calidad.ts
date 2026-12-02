@@ -12,6 +12,7 @@ export const ABANDONO_DIAS = 3;
 
 export type QualityCategory =
   | "cliente"
+  | "calificado"
   | "activo"
   | "abandono"
   | "busca_empleo"
@@ -31,6 +32,7 @@ export const QUALITY_CATEGORIES: {
   group: QualityGroup;
 }[] = [
   { key: "cliente", label: "Cliente", group: "real" },
+  { key: "calificado", label: "Calificado (llegó a Interesado o más)", group: "real" },
   { key: "activo", label: "Prospecto activo", group: "real" },
   { key: "no_interesado", label: "No le interesó / precio", group: "real" },
   { key: "abandono", label: "Preguntó y no volvió", group: "sin_respuesta" },
@@ -82,8 +84,9 @@ export function categoryFromLoss(reason: LossReason | null): QualityCategory {
 
 /**
  * La categoría de UN contacto: una sola, sin dobles conteos. El desenlace
- * (ganado/perdido) manda; si sigue abierto, lo que dijo el agente en la ficha;
- * si no, si sigue escribiendo o se fue.
+ * (ganado/perdido) manda; si sigue abierto y ya se calificó, es un prospecto
+ * real aunque esté callado (el seguimiento puede ir por teléfono, que el CRM no
+ * ve); luego, lo que dijo el agente en la ficha; si no, si escribe o se fue.
  */
 export function categorize(
   r: {
@@ -93,12 +96,15 @@ export function categorize(
     tipo: string | null;
     /** Último mensaje del cliente (o la última actividad del lead). */
     lastSeenAt: Date | null;
+    /** Alcanzó la etapa calificada (Interesado) o una posterior. */
+    qualified: boolean;
   },
   now: Date,
   dias = ABANDONO_DIAS
 ): QualityCategory {
   if (r.stageKind === "won") return "cliente";
   if (r.stageKind === "lost") return categoryFromLoss(r.lossReason);
+  if (r.qualified) return "calificado";
   if (r.tipo && NOISE.has(r.tipo as QualityCategory)) return r.tipo as QualityCategory;
   if (!r.lastSeenAt || now.getTime() - r.lastSeenAt.getTime() > dias * 86_400_000) {
     return "abandono";

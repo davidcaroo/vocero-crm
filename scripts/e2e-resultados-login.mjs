@@ -213,6 +213,31 @@ async function main() {
   ok("ni la página (404)", (await colab("/informe")).res.status === 404);
   ok("el dueño abre la página del informe (200)", (await dueno("/informe")).res.status === 200);
 
+  console.log("\n== Calificado callado y semana cerrada ==");
+  const segunda = board.stages.filter((x) => x.kind === "open").sort((a, b) => a.position - b.position)[1];
+  await dueno(`/api/pipeline/leads/${lead(nombres.abandono).id}`, { method: "PATCH", body: JSON.stringify({ stageId: segunda.id }) });
+  calidad = await q();
+  ok("5 días callado pero calificado → prospecto real, no «Preguntó y no volvió»", cat("calificado", nombres.abandono) && !cat("abandono", nombres.abandono));
+
+  // Se lleva a «Activo» al sábado de la semana pasada y se compara el informe
+  // de esa semana antes y después de perderlo HOY: no puede cambiar.
+  const { default: postgres } = await import("postgres");
+  const pg = postgres(process.env.DATABASE_URL, { max: 1, onnotice: () => {} });
+  const semPasada = new Date(Date.parse(`${estaSemana}T00:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10);
+  const sabado = `${new Date(Date.parse(`${semPasada}T00:00:00Z`) + 5 * 86_400_000).toISOString().slice(0, 10)} 18:00`;
+  const la = lead(nombres.activo);
+  await pg`update lead set created_at = ${sabado}::text::timestamp, last_activity_at = ${sabado}::text::timestamp where id = ${la.id}`;
+  await pg`update lead_stage_event set occurred_at = ${sabado}::text::timestamp where lead_id = ${la.id}`;
+  await pg`update message set wa_timestamp = ${sabado}::text::timestamp where conversation_id = ${la.conversationId}`;
+  await pg.end();
+  const pasada = async () => (await dueno(`/api/analytics/informe?semana=${semPasada}`)).json;
+  const antes = await pasada();
+  const real = (i) => i?.quality?.categories?.find((c) => c.key === "activo")?.count;
+  ok("al cierre de su semana era prospecto activo", real(antes) >= 1, JSON.stringify(antes?.quality?.groups));
+  await dueno(`/api/pipeline/leads/${la.id}`, { method: "PATCH", body: JSON.stringify({ stageId: perdido.id, lossReason: "precio" }) });
+  const despues = await pasada();
+  ok("perderlo hoy NO cambia el informe de la semana cerrada", JSON.stringify(antes.quality) === JSON.stringify(despues.quality) && JSON.stringify(antes.kpis) === JSON.stringify(despues.kpis), JSON.stringify([antes.quality.groups, despues.quality.groups]));
+
   console.log("\n== Pantalla ==");
   const pagina = await dueno("/results");
   ok("Resultados abre (200)", pagina.res.status === 200);

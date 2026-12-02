@@ -48,10 +48,13 @@ async function reunionesAgendadas(organizationId: string, p: Pick<ResolvedPeriod
   return r[0]?.n ?? 0;
 }
 
-async function kpis(organizationId: string, p: ResolvedPeriod, currency: string) {
+/** La foto se toma al cierre del periodo (o ahora, si aún no cierra). */
+const cierre = (p: Pick<ResolvedPeriod, "end">, now: Date) => new Date(Math.min(now.getTime(), p.end.getTime() - 1));
+
+async function kpis(organizationId: string, p: ResolvedPeriod, currency: string, now: Date) {
   const [quality, spend, sales, reuniones] = await Promise.all([
-    qualityBlock(organizationId, p),
-    spendBlock(organizationId, p),
+    qualityBlock(organizationId, p, cierre(p, now)),
+    spendBlock(organizationId, p, cierre(p, now)),
     salesBlock(organizationId, p, currency),
     reunionesAgendadas(organizationId, p),
   ]);
@@ -92,18 +95,18 @@ export async function informeSemanal(
   const branding = await getBranding(organizationId);
   const currency = branding.currency;
 
-  const actual = await kpis(organizationId, week, currency);
+  const actual = await kpis(organizationId, week, currency, now);
   // Acumulado: desde el primer día con gasto real (o el inicio de la semana si
   // aún no hay gasto), hasta el cierre de la semana.
   const desde = actual.spend.firstDay && actual.spend.firstDay < elegida.from ? actual.spend.firstDay : elegida.from;
   const acumulado = resolvePeriod({ from: desde, to: elegida.to, timezone, now });
 
   const [anterior, acum, bot, geo, rows] = await Promise.all([
-    kpis(organizationId, prev, currency),
-    kpis(organizationId, acumulado, currency),
+    kpis(organizationId, prev, currency, now),
+    kpis(organizationId, acumulado, currency, now),
     botBlock(organizationId, week),
     geoBlock(organizationId, week),
-    qualityRows(organizationId, week, now),
+    qualityRows(organizationId, week, cierre(week, now)),
   ]);
 
   const q = actual.quality;
@@ -231,7 +234,7 @@ export function borrador(input: {
   const frio = input.followUp.filter((s) => s.inactive > 0 && !/^nuevo$/i.test(s.name.trim()));
   if (frio.length > 0) {
     out.push(
-      `Sin movimiento: ${frio.map((s) => `${s.inactive} en «${s.name}»`).join(", ")}. Priorizar el seguimiento comercial de estos.`
+      `A hoy, sin escribir hace más de 3 días: ${frio.map((s) => `${s.inactive} en «${s.name}»`).join(", ")}. Confirmar su seguimiento (las llamadas no quedan en el CRM).`
     );
   }
 

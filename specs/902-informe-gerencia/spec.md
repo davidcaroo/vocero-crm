@@ -56,7 +56,7 @@ La pregunta original de gerencia: «ver si la inversión está inclinada al obje
 
 ## Estado (1-dic-2026)
 
-**Construido y verificado en local.** Falta el deploy a Login.
+**Desplegado en Login (2-dic-2026).** Corregido el mismo día: (a) quien llegó a Interesado o más cuenta como prospecto real aunque esté callado (categoría `calificado`, también en Resultados); (b) cada semana se mide a su cierre, así que no cambia al abrirla otro día; (c) «Seguimiento a hoy» muestra el estado actual. La ficha del agente y las citas canceladas después no guardan historia.
 
 **Archivos:**
 - `src/server/analytics/informe.ts`: arma la semana, la semana anterior y el acumulado, el resumen y el borrador.

@@ -64,37 +64,53 @@ async function qualifiedPosition(organizationId: string): Promise<number | null>
   return rows[0]?.pos ?? null;
 }
 
+/**
+ * `now` es el momento de la FOTO: etapa, mensajes y citas se leen como estaban
+ * entonces. Con el valor por defecto es el estado de hoy; el informe semanal
+ * pasa el cierre de la semana, para que la misma semana dé siempre lo mismo.
+ * (La ficha y la corrección de un motivo no guardan historia: van al día.)
+ */
 export async function qualityRows(
   organizationId: string,
   period: Pick<ResolvedPeriod, "start" | "end">,
   now = new Date()
 ): Promise<QualityRow[]> {
   const qpos = await qualifiedPosition(organizationId);
+  const foto = sql`${now.toISOString()}::timestamp`;
   const raw = (await getDb().execute(sql`
     select l.id as lead_id, "contact".id as contact_id,
       coalesce(nullif("contact".name, ''), "contact".wa_identity) as name,
-      s.kind,
+      coalesce(st.to_stage_kind, s.kind) as kind,
       (select e.loss_reason from lead_stage_event e
-        where e.lead_id = l.id and e.to_stage_kind = 'lost'
+        where e.lead_id = l.id and e.to_stage_kind = 'lost' and e.occurred_at <= ${foto}
         order by e.occurred_at desc limit 1) as loss_reason,
       "contact".ficha ->> 'tipo_contacto' as tipo,
       -- Texto ISO en UTC: un timestamp crudo lo parsearía el driver en la zona
       -- del proceso, y en un servidor que no corra en UTC la cuenta se corre.
       to_char(coalesce(
-        (select max(v.last_inbound_at) from conversation v where v.contact_id = "contact".id and v.is_test = false),
-        l.last_activity_at, l.created_at
+        (select max(coalesce(m.wa_timestamp, m.created_at)) from message m
+          join conversation v on v.id = m.conversation_id
+          where v.contact_id = "contact".id and v.is_test = false and m.direction = 'in'
+            and coalesce(m.wa_timestamp, m.created_at) <= ${foto}),
+        case when l.last_activity_at <= ${foto} then l.last_activity_at end, l.created_at
       ), 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as last_seen,
       (fa.id is not null and coalesce(fa.source_type, 'ad') <> 'post') or "contact".source = 'anuncio' as from_ad,
       fa.source_id, fa.headline,
-      (s.kind = 'won' or (${qpos}::int is not null and exists (
+      (coalesce(st.to_stage_kind, s.kind) = 'won' or (${qpos}::int is not null and exists (
         select 1 from lead_stage_event e join pipeline_stage ps on ps.id = e.to_stage_id
         where e.lead_id = l.id and ps.kind <> 'lost' and ps.position >= ${qpos}::int
+          and e.occurred_at <= ${foto}
       ))) as qualified,
       exists (select 1 from booking b where b.contact_id = "contact".id and b.is_test = false
-        and b.status in ('agendada', 'realizada', 'no_show')) as meeting
+        and b.created_at <= ${foto} and b.status in ('agendada', 'realizada', 'no_show')) as meeting
     from lead l
     join "contact" on "contact".id = l.contact_id
     join pipeline_stage s on s.id = l.stage_id
+    left join lateral (
+      select e.to_stage_kind from lead_stage_event e
+      where e.lead_id = l.id and e.occurred_at <= ${foto}
+      order by e.occurred_at desc, e.created_at desc limit 1
+    ) st on true
     left join lateral (
       select a.id, a.source_id, a.source_type, a.headline from ad_attribution a
       where a.organization_id = l.organization_id and a.contact_id = "contact".id
@@ -164,7 +180,8 @@ export async function qualityBlock(
   const [rows, spend, byStage] = await Promise.all([
     qualityRows(organizationId, period, now),
     spendByAd(organizationId, period.dto.from, period.dto.to),
-    stageCooling(organizationId, now),
+    // Siempre el estado de HOY, aunque la calidad se mida a otra fecha.
+    stageCooling(organizationId, new Date()),
   ]);
 
   const categories = QUALITY_CATEGORIES.map((c) => {

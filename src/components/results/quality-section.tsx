@@ -129,7 +129,7 @@ export function QualitySection({
                 })}
             </ul>
             <p className="mt-1.5 text-[11px] text-text-3">
-              «Preguntó y no volvió»: sigue abierto pero lleva más de {data.abandonoDias} días sin escribir.
+              «Preguntó y no volvió»: sigue abierto, no llegó a Interesado y lleva más de {data.abandonoDias} días sin escribir.
               Las demás salen del motivo con que se marcó Perdido, o de lo que anotó el agente.
             </p>
           </div>

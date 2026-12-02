@@ -14,7 +14,11 @@ import { qualityRows } from "./quality";
  * conversaciones (una de alcance no busca contactos: dividir su gasto entre
  * ellos inflaría el costo).
  */
-export async function spendBlock(organizationId: string, period: ResolvedPeriod): Promise<SpendBlockDto> {
+export async function spendBlock(
+  organizationId: string,
+  period: ResolvedPeriod,
+  now = new Date()
+): Promise<SpendBlockDto> {
   const settings = await getCapiSettings(organizationId).catch(() => null);
   const { from, to } = period.dto;
 
@@ -32,7 +36,7 @@ export async function spendBlock(organizationId: string, period: ResolvedPeriod)
       select day, sum(spend_cents)::bigint as cents from ad_spend_daily
       where organization_id = ${organizationId} and day >= ${from} and day <= ${to}
       group by day`) as unknown as Promise<{ day: string; cents: string }[]>,
-    qualityRows(organizationId, period),
+    qualityRows(organizationId, period, now),
   ]);
 
   const campaigns = campRows.map((c) => ({
