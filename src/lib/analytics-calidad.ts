@@ -194,6 +194,64 @@ export type SpendBlockDto = {
   };
 };
 
+/* ── 902 · Informe semanal para gerencia ─────────────────────────────── */
+
+export type InformeKpi = {
+  key: string;
+  label: string;
+  money: boolean;
+  week: number | null;
+  prev: number | null;
+  acum: number | null;
+};
+
+export type InformeDto = {
+  week: { from: string; to: string };
+  /** Semanas completas para elegir, la más reciente primero. */
+  weeks: { from: string; to: string }[];
+  acumuladoDesde: string;
+  generatedAt: string;
+  timezone: string;
+  currency: string;
+  businessName: string | null;
+  kpis: InformeKpi[];
+  funnel: { contactos: number; calificados: number; reuniones: number; clientes: number };
+  quality: {
+    total: number;
+    groups: { key: QualityGroup; label: string; count: number }[];
+    categories: { key: QualityCategory; label: string; group: QualityGroup; count: number; fromAds: number }[];
+  };
+  spend: {
+    connected: boolean;
+    periodCents: number;
+    periodMessagingCents: number;
+    series: { bucket: string; cents: number }[];
+    campaigns: SpendBlockDto["campaigns"];
+    costs: SpendBlockDto["costs"];
+  };
+  ads: {
+    label: string;
+    total: number;
+    real: number;
+    ruido: number;
+    spendCents: number | null;
+    costPerRealCents: number | null;
+  }[];
+  followUp: { name: string; total: number; inactive: number }[];
+  places: { label: string; count: number }[];
+  agente: {
+    conversations: number;
+    replyRate: { value: number | null; sample: number; reliable: boolean };
+    firstResponseSeconds: number | null;
+    handoffRate: { value: number | null; sample: number; reliable: boolean };
+    resultados: { key: string; label: string; count: number }[];
+  };
+  /** Tres frases armadas con los datos. */
+  resumen: string[];
+  /** Borrador de conclusiones; el dueño lo edita antes de descargar. */
+  borrador: string;
+};
+
 /** Dinero de la pauta: pesos sin centavos (Meta cobra en enteros en COP). */
 export function formatSpend(cents: number | null, currency: string | null): string {
   if (cents === null) return "—";

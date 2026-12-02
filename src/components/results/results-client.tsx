@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { FileText } from "lucide-react";
 import type {
   AdsBlockDto,
   BotBlockDto,
@@ -122,7 +124,18 @@ export function ResultsClient({
             Ventas, el trabajo del agente, de dónde llegan y qué se está cayendo.
           </p>
         </div>
-        <RangePicker value={range} onChange={setRange} today={today} timezone={timezone} />
+        <div className="flex flex-wrap items-center gap-2">
+          {calidad && owner && (
+            <Link
+              href="/informe"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border-strong px-3 text-[12.5px] font-semibold text-text-2 hover:border-text-3 hover:text-foreground"
+            >
+              <FileText className="h-3.5 w-3.5" aria-hidden />
+              Informe para gerencia
+            </Link>
+          )}
+          <RangePicker value={range} onChange={setRange} today={today} timezone={timezone} />
+        </div>
       </header>
 
       {/* `relative`: el contenido solo-para-lectores (sr-only) es absoluto; sin

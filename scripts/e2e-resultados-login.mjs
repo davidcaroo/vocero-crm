@@ -191,6 +191,28 @@ async function main() {
   ok("Resultados sigue mostrando el último dato, con el aviso", conError?.periodCents === 3_600_000 && /ads_read/.test(conError?.error ?? ""), JSON.stringify({ e: conError?.error, p: conError?.periodCents }));
   await dueno("/api/settings/capi", { method: "PUT", body: JSON.stringify({ datasetId: "DS-RES-1", token: "tok-res" }) });
 
+  console.log("\n== 902 · Informe para gerencia ==");
+  const lunes = (d) => {
+    const t = Date.parse(`${d}T00:00:00Z`);
+    return new Date(t - ((new Date(t).getUTCDay() + 6) % 7) * 86_400_000).toISOString().slice(0, 10);
+  };
+  // La semana que contiene a los contactos de esta corrida (puede ser la actual).
+  const estaSemana = lunes(hoy.toISOString().slice(0, 10));
+  const inf = await dueno(`/api/analytics/informe?semana=${estaSemana}`);
+  ok("el informe responde (200)", inf.res.status === 200, String(inf.res.status));
+  const I = inf.json ?? {};
+  ok("trae las 6 tarjetas con semana, anterior y acumulado", I.kpis?.length === 6 && I.kpis.every((k) => "week" in k && "prev" in k && "acum" in k), JSON.stringify(I.kpis?.[0]));
+  ok("resumen en 3 frases y borrador de conclusiones", I.resumen?.length === 3 && typeof I.borrador === "string" && I.borrador.length > 0);
+  ok("embudo y calidad cuadran (la calidad suma el total)", I.quality?.groups?.reduce((a, g) => a + g.count, 0) === I.quality?.total);
+  const tarjeta = I.kpis?.find((k) => k.key === "reuniones")?.week;
+  ok("una sola definición de reunión: tarjeta e inversión cuentan igual", I.spend?.costs?.reuniones?.count === tarjeta, `${I.spend?.costs?.reuniones?.count} vs ${tarjeta}`);
+  ok("trae inversión de la semana", I.spend?.connected === true && I.spend.periodCents > 0, JSON.stringify(I.spend?.periodCents));
+  const texto = JSON.stringify(I);
+  ok("solo cifras: ningún nombre de contacto sale en el informe", !Object.values(nombres).some((nom) => texto.includes(nom)));
+  ok("una colaboradora no ve el informe (404)", (await colab("/api/analytics/informe")).res.status === 404);
+  ok("ni la página (404)", (await colab("/informe")).res.status === 404);
+  ok("el dueño abre la página del informe (200)", (await dueno("/informe")).res.status === 200);
+
   console.log("\n== Pantalla ==");
   const pagina = await dueno("/results");
   ok("Resultados abre (200)", pagina.res.status === 200);

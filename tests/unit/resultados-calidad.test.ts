@@ -103,3 +103,48 @@ describe("901 origen según la ficha", () => {
     ]);
   });
 });
+
+describe("902 informe semanal", () => {
+  it("la semana va de lunes a domingo", async () => {
+    const { lunesDe, semanasCompletas } = await import("@/server/analytics/informe");
+    expect(lunesDe("2026-12-01")).toBe("2026-11-30"); // martes → lunes
+    expect(lunesDe("2026-11-30")).toBe("2026-11-30");
+    expect(lunesDe("2026-12-06")).toBe("2026-11-30"); // domingo
+    const [ultima, penultima] = semanasCompletas("2026-12-01", 2);
+    expect(ultima).toEqual({ from: "2026-11-23", to: "2026-11-29" });
+    expect(penultima).toEqual({ from: "2026-11-16", to: "2026-11-22" });
+  });
+
+  it("el borrador de conclusiones sale de los datos y nombra la fuga", async () => {
+    const { borrador } = await import("@/server/analytics/informe");
+    const v = { inversion: 300_000_00, contactosAnuncios: 20, reales: 5, reuniones: 0, clientes: 0, costoReunion: null };
+    const p = { ...v, inversion: 200_000_00, reuniones: 2 };
+    const texto = borrador({
+      values: v,
+      prev: p,
+      quality: {
+        total: 20,
+        groups: [
+          { key: "real", label: "Prospectos reales", count: 5 },
+          { key: "sin_respuesta", label: "x", count: 7 },
+          { key: "ruido", label: "No eran clientes", count: 8 },
+          { key: "otro", label: "Otro", count: 0 },
+        ],
+        categories: [
+          { key: "busca_empleo", label: "Busca empleo", group: "ruido", count: 6, fromAds: 6, members: [] },
+          { key: "abandono", label: "Preguntó y no volvió", group: "sin_respuesta", count: 7, fromAds: 7, members: [] },
+        ],
+      } as never,
+      followUp: [
+        { name: "Nuevo", total: 9, inactive: 7 },
+        { name: "Interesado", total: 3, inactive: 2 },
+      ],
+    });
+    expect(texto).toMatch(/subió 50 %/);
+    expect(texto).toMatch(/40 % de los contactos no eran clientes \(sobre todo: busca empleo\)/);
+    expect(texto).toMatch(/7 contactos preguntaron y no volvieron/);
+    expect(texto).toMatch(/2 en «Interesado»/);
+    expect(texto).not.toMatch(/«Nuevo»/);
+    expect(texto).toMatch(/No se agendaron reuniones/);
+  });
+});
