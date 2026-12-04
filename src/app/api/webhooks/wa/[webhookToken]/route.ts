@@ -7,6 +7,8 @@ import {
 } from "@/server/inbox/webhook";
 import { processEchoesValue, processMessagesValue } from "@/server/inbox/ingest";
 import { processTemplateStatusValue } from "@/server/whatsapp/template-events";
+import { isCallsNumber } from "@/server/calls/flag";
+import { processCallsLineMessages, processCallsValue } from "@/server/calls/service";
 
 /**
  * Webhook público de WhatsApp (contrato webhook.md).
@@ -72,7 +74,13 @@ async function processPayload(payload: WebhookPayload): Promise<void> {
   for (const entry of payload.entry ?? []) {
     for (const change of entry.changes ?? []) {
       if (!change.value) continue;
-      if (change.field === "messages") {
+      // 903: el número de llamadas no es un canal de chat; tiene su propio camino.
+      const deLlamadas = isCallsNumber(change.value.metadata?.phone_number_id);
+      if (change.field === "calls") {
+        if (deLlamadas) await processCallsValue(change.value as Parameters<typeof processCallsValue>[0]);
+      } else if (change.field === "messages" && deLlamadas) {
+        await processCallsLineMessages(change.value);
+      } else if (change.field === "messages") {
         await processMessagesValue(change.value);
       } else if (change.field === "smb_message_echoes") {
         // 008: mensajes enviados a mano desde la app del teléfono (coexistence)

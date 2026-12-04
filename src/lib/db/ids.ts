@@ -35,6 +35,8 @@ const prefixes = {
   auditEvent: "aud",
   // 901 — gasto publicitario
   adSpendDaily: "asd",
+  // 903 — llamadas de WhatsApp
+  waCall: "call",
 } as const;
 
 export type IdKind = keyof typeof prefixes;

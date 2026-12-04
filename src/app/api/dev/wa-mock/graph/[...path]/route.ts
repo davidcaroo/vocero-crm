@@ -315,6 +315,50 @@ export async function POST(req: Request, ctx: Params) {
     });
   }
 
+  // 903 — POST {phoneNumberId}/calls: connect / terminate / reject. Queda en el
+  // outbox como "call:<acción>". Como Meta: BSUID en `to` → error; un
+  // destino que termina en 0006 responde 138006 (el cliente no autorizó).
+  if (path.length === 2 && path[1] === "calls") {
+    const state = getWaMockState();
+    const action = String(body.action ?? "");
+    const destino = String(body.to ?? body.recipient ?? "");
+    if (action === "connect") {
+      if (body.to && !esSoloDigitos(String(body.to))) {
+        return Response.json(
+          { error: { message: "(#100) Invalid parameter: to", code: 100, type: "OAuthException" } },
+          { status: 400 }
+        );
+      }
+      if (destino.endsWith("0006")) {
+        return Response.json(
+          {
+            error: {
+              message: "(#138006) Lack of call permission",
+              code: 138006,
+              type: "OAuthException",
+            },
+          },
+          { status: 400 }
+        );
+      }
+    }
+    const n = nextN();
+    const callId = action === "connect" ? `wacid.mock${n}` : String(body.call_id ?? "");
+    state.outbox.push({
+      n,
+      waMessageId: callId,
+      phoneNumberId: path[0]!,
+      to: String(body.to ?? ""),
+      ...(body.recipient ? { recipient: String(body.recipient) } : {}),
+      type: `call:${action}`,
+      body,
+      at: new Date().toISOString(),
+    });
+    return Response.json(
+      action === "connect" ? { messaging_product: "whatsapp", calls: [{ id: callId }] } : { success: true }
+    );
+  }
+
   // POST {phoneNumberId}/messages con status:"read" → typing/leído:
   // NO es un mensaje saliente — no contamina el outbox.
   if (path.length === 2 && path[1] === "messages" && body.status === "read") {

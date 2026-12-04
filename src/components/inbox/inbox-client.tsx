@@ -6,7 +6,8 @@ import {
   EVENTO_ABRIR_CONVERSACION,
   setConversacionAbierta,
 } from "@/components/avisos-de-mensajes";
-import { ChevronLeft, PanelRight } from "lucide-react";
+import { ChevronLeft, PanelRight, Phone } from "lucide-react";
+import { CallBar, useWaCall } from "./wa-call";
 import { cn, formatPhone } from "@/lib/utils";
 import { ContactAvatar } from "@/components/avatar";
 import type { ConversationDto, MessageDto } from "@/lib/types";
@@ -40,8 +41,16 @@ const PANEL_MEDIA_QUERY = "(min-width: 1280px)";
 const isWideEnoughForPanel = () =>
   typeof window !== "undefined" && window.matchMedia(PANEL_MEDIA_QUERY).matches;
 
-export function InboxClient({ channels }: { channels: readonly Channel[] }) {
+export function InboxClient({
+  channels,
+  llamadas = false,
+}: {
+  channels: readonly Channel[];
+  /** 903: bandera LLAMADAS encendida en el servidor. */
+  llamadas?: boolean;
+}) {
   const multiChannel = channels.length > 1;
+  const waCall = useWaCall();
   const [conversations, setConversations] = useState<ConversationDto[] | null>(
     null
   );
@@ -380,6 +389,18 @@ export function InboxClient({ channels }: { channels: readonly Channel[] }) {
                   </p>
                 </div>
               </div>
+              {llamadas && selected.channel === "whatsapp" && (
+                <button
+                  onClick={() => void waCall.start(selected.id, selected.contact.name)}
+                  disabled={Boolean(waCall.call && waCall.call.phase !== "ended" && waCall.call.phase !== "failed")}
+                  aria-label={`Llamar a ${selected.contact.name} por WhatsApp`}
+                  title="Llamar por WhatsApp"
+                  className="mr-1 flex shrink-0 items-center gap-1.5 rounded-full border border-border-strong px-3 py-1.5 text-[13px] font-medium text-text-2 transition-colors hover:border-text-3 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                >
+                  <Phone className="h-4 w-4" strokeWidth={1.7} />
+                  <span className="max-sm:hidden">Llamar</span>
+                </button>
+              )}
               {!panelOpen && (
                 <button
                   onClick={() => togglePanel(true)}
@@ -448,6 +469,10 @@ export function InboxClient({ channels }: { channels: readonly Channel[] }) {
           </div>
         )}
       </section>
+
+      {waCall.call && (
+        <CallBar call={waCall.call} onHangup={() => void waCall.hangup()} onToggleMute={waCall.toggleMute} />
+      )}
     </div>
   );
 }

@@ -1186,3 +1186,50 @@ export const auditEvent = pgTable(
     index("audit_org_contact_idx").on(t.organizationId, t.contactId),
   ]
 );
+
+/* ============================================================
+ * 903 — Llamadas de WhatsApp (bandera LLAMADAS)
+ * ============================================================ */
+
+/**
+ * Una llamada de WhatsApp hecha (o recibida) desde el CRM. El audio va directo
+ * navegador ↔ Meta; aquí solo queda la señalización y el desenlace.
+ * `wa_call_id` llega después del insert: se enlaza también por el id propio,
+ * que viaja como `biz_opaque_callback_data` y vuelve en el webhook.
+ */
+export const waCall = pgTable(
+  "wa_call",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => conversation.id, { onDelete: "cascade" }),
+    /** Asesor que llamó; null en las entrantes. */
+    userId: text("user_id"),
+    userName: text("user_name"),
+    waCallId: text("wa_call_id").unique(),
+    direction: text("direction", { enum: ["out", "in"] }).notNull(),
+    /** Monotónico: un evento viejo o repetido no lo hace retroceder. */
+    status: text("status", {
+      enum: ["dialing", "ringing", "accepted", "ended", "failed"],
+    })
+      .notNull()
+      .default("dialing"),
+    /** Cómo terminó: contestó, no contestó, rechazó, falló, entrante rechazada. */
+    outcome: text("outcome", {
+      enum: ["completed", "no_answer", "rejected", "failed", "inbound_rejected"],
+    }),
+    /** Respuesta SDP de Meta: solo la lee el asesor que llamó. */
+    sdpAnswer: text("sdp_answer"),
+    error: text("error"),
+    durationSec: integer("duration_sec"),
+    acceptedAt: timestamp("accepted_at"),
+    endedAt: timestamp("ended_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("wa_call_org_conv_idx").on(t.organizationId, t.conversationId, t.createdAt)]
+);

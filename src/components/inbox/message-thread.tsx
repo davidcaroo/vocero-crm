@@ -10,6 +10,7 @@ import {
   Forward,
   MapPin,
   Paperclip,
+  Phone,
   Smartphone,
   Sparkles,
   UserRound,
@@ -302,6 +303,22 @@ export function MessageThread({
                       </span>
                     )}
                   </span>
+                ) : m.type === "call" ? (
+                  // 903: registro de una llamada de WhatsApp (no es un mensaje enviado).
+                  <span className="inline-flex items-start gap-1.5">
+                    <Phone className="mt-[3px] h-3.5 w-3.5 shrink-0" strokeWidth={1.7} />
+                    <span>{m.text}</span>
+                  </span>
+                ) : m.type === "call_line" ? (
+                  // 903: le escribió al número de llamadas, no al principal.
+                  <span className="block">
+                    <span className="mb-0.5 inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.06em] text-text-3">
+                      <Phone className="h-3 w-3" strokeWidth={1.7} /> Al número de llamadas
+                    </span>
+                    <span className="block whitespace-pre-wrap break-words">
+                      <LinkedText text={m.text} />
+                    </span>
+                  </span>
                 ) : m.type === "text" || m.type === "template" ? (
                   <span className="whitespace-pre-wrap break-words">
                     <LinkedText text={m.text} />
@@ -341,7 +358,7 @@ export function MessageThread({
                   <span className="font-mono text-[10px] tracking-[0.04em] text-text-3">
                     {bubbleTime(m.createdAt)}
                   </span>
-                  {out && <StatusTicks status={m.status} />}
+                  {out && m.type !== "call" && <StatusTicks status={m.status} />}
                 </span>
                 {out && m.status === "failed" && (
                   // El triángulo solo decía "algo falló". El motivo lo manda
