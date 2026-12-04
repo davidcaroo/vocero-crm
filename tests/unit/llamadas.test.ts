@@ -51,6 +51,7 @@ describe("903 · renglón de la llamada en el chat", () => {
 describe("903 · errores de Meta en palabras del asesor", () => {
   it("traduce permiso, límite, red y token", () => {
     expect(describeCallError(new MetaApiError("x", { status: 400, code: 138006 }))).toContain("no ha autorizado");
+    expect(describeCallError(new MetaApiError("x", { status: 400, code: 138003 }))).toContain("ya está en otra llamada");
     expect(describeCallError(new MetaApiError("x", { status: 400, code: 138037 }))).toContain("límite");
     expect(describeCallError(new MetaApiError("x", { status: 0 }))).toContain("conexión");
     expect(describeCallError(new MetaApiError("x", { status: 401, code: 190 }))).toContain("token");

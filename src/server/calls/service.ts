@@ -92,6 +92,7 @@ export function describeCallError(err: unknown): string {
   if (err instanceof MetaApiError) {
     if (err.code === 138006)
       return "El cliente no ha autorizado llamadas de este número, o las desactivó. Pídele por chat que te llame o que acepte la llamada.";
+    if (err.code === 138003) return "Este cliente ya está en otra llamada. Intenta cuando termine.";
     if (err.code === 138037)
       return "El número de llamadas llegó a su límite de 24 horas. Intenta más tarde.";
     if (err.status === 0) return "No se pudo contactar a WhatsApp. Revisa la conexión e intenta de nuevo.";
