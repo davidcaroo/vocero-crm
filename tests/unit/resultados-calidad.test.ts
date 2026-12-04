@@ -4,6 +4,15 @@ import { categorize, cost, countsForCost, formatSpend } from "@/lib/analytics-ca
 import { agrupar } from "@/server/analytics/geo";
 import { explainSpendError, normalizeAdAccountId, toCents } from "@/server/attribution/ad-spend";
 import { MetaApiError } from "@/lib/meta/client";
+import { canSeeSpend } from "@/server/analytics/calidad-flag";
+
+describe("901 la inversión en Meta es solo del dueño", () => {
+  it("solo el rol owner", () => {
+    expect(canSeeSpend("owner")).toBe(true);
+    expect(canSeeSpend("member")).toBe(false);
+    expect(canSeeSpend(undefined)).toBe(false);
+  });
+});
 
 describe("901 reclasificación de perdidos por su nota", () => {
   it.each([

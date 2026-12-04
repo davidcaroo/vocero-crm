@@ -171,7 +171,8 @@ export function InformeClient() {
             </table>
           </section>
 
-          {/* ── Página 2 ── */}
+          {/* ── Página 2 ── (la inversión solo llega para el dueño) */}
+          {data.spend && (
           <section className="salto">
             <H2>Inversión</H2>
             {!data.spend.connected ? (
@@ -210,9 +211,10 @@ export function InformeClient() {
               </>
             )}
           </section>
+          )}
 
           {data.ads.length > 0 && (
-            <section>
+            <section className={cn(!data.spend && "salto")}>
               <H2>Anuncios</H2>
               <table className="w-full text-xs">
                 <thead>
@@ -221,8 +223,8 @@ export function InformeClient() {
                     <th className="py-1 text-right font-medium">Contactos</th>
                     <th className="py-1 text-right font-medium">Reales</th>
                     <th className="py-1 text-right font-medium">Ruido</th>
-                    <th className="py-1 text-right font-medium">Gasto</th>
-                    <th className="py-1 text-right font-medium">Costo por real</th>
+                    {data.spend && <th className="py-1 text-right font-medium">Gasto</th>}
+                    {data.spend && <th className="py-1 text-right font-medium">Costo por real</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -234,8 +236,8 @@ export function InformeClient() {
                         <td className="py-1 text-right tabular-nums">{a.total}</td>
                         <td className="py-1 text-right tabular-nums">{a.real}</td>
                         <td className="py-1 text-right tabular-nums">{pct(a.ruido, a.total)}</td>
-                        <td className="py-1 text-right tabular-nums">{money(a.spendCents)}</td>
-                        <td className="py-1 text-right tabular-nums">{money(a.costPerRealCents)}</td>
+                        {data.spend && <td className="py-1 text-right tabular-nums">{money(a.spendCents)}</td>}
+                        {data.spend && <td className="py-1 text-right tabular-nums">{money(a.costPerRealCents)}</td>}
                       </tr>
                     ))}
                 </tbody>

@@ -103,10 +103,11 @@ export function ResultsClient({
     if (calidad) {
       void cargar(`/api/analytics/quality?${q}`, setQuality, ctl.signal);
       void cargar(`/api/analytics/geo?${q}`, setGeo, ctl.signal);
-      void cargar(`/api/analytics/spend?${q}`, setSpend, ctl.signal);
+      // La inversión en Meta es solo del dueño (la API la niega a los demás).
+      if (owner) void cargar(`/api/analytics/spend?${q}`, setSpend, ctl.signal);
     }
     return () => ctl.abort();
-  }, [range, calidad, version]);
+  }, [range, calidad, owner, version]);
 
   // La higiene describe el AHORA: no depende del rango elegido.
   useEffect(() => {
@@ -125,7 +126,7 @@ export function ResultsClient({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {calidad && owner && (
+          {calidad && (
             <Link
               href="/informe"
               className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border-strong px-3 text-[12.5px] font-semibold text-text-2 hover:border-text-3 hover:text-foreground"
@@ -145,7 +146,7 @@ export function ResultsClient({
         {calidad && (
           <QualitySection {...quality} owner={owner} onChanged={() => setVersion((v) => v + 1)} />
         )}
-        {calidad && <SpendSection {...spend} />}
+        {calidad && owner && <SpendSection {...spend} />}
         <SalesSection {...sales} currency={currency} />
         <AdsSection {...ads} />
         {calidad && <GeoSection {...geo} />}

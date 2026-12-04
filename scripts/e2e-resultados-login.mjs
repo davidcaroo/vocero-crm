@@ -209,9 +209,23 @@ async function main() {
   ok("trae inversión de la semana", I.spend?.connected === true && I.spend.periodCents > 0, JSON.stringify(I.spend?.periodCents));
   const texto = JSON.stringify(I);
   ok("solo cifras: ningún nombre de contacto sale en el informe", !Object.values(nombres).some((nom) => texto.includes(nom)));
-  ok("una colaboradora no ve el informe (404)", (await colab("/api/analytics/informe")).res.status === 404);
-  ok("ni la página (404)", (await colab("/informe")).res.status === 404);
   ok("el dueño abre la página del informe (200)", (await dueno("/informe")).res.status === 200);
+
+  console.log("\n== La inversión en Meta es solo del dueño ==");
+  const cInf = await colab(`/api/analytics/informe?semana=${estaSemana}`);
+  const CI = cInf.json ?? {};
+  ok("una colaboradora descarga el informe (200)", cInf.res.status === 200, String(cInf.res.status));
+  ok("…sin la sección de inversión", CI.spend === null, JSON.stringify(CI.spend)?.slice(0, 80));
+  ok("…ni las tarjetas de dinero", (CI.kpis ?? []).length === 4 && !CI.kpis.some((k) => k.money), JSON.stringify(CI.kpis?.map((k) => k.key)));
+  ok("…ni el gasto por anuncio", (CI.ads ?? []).every((a) => a.spendCents === null && a.costPerRealCents === null));
+  ok("…ni la frase de lo invertido", !(CI.resumen ?? []).some((l) => /invirti/i.test(l)) && !/inversión/i.test(CI.borrador ?? ""));
+  const cifras = [I.spend?.periodCents, I.spend?.periodMessagingCents].filter((x) => x > 0).map(String);
+  ok("ninguna cifra de gasto viaja en su JSON", cifras.length > 0 && !cifras.some((x) => JSON.stringify(CI).includes(x)), cifras.join(","));
+  ok("…y su página del informe abre (200)", (await colab("/informe")).res.status === 200);
+  ok("una colaboradora no lee la inversión (404)", (await colab(`/api/analytics/spend?from=${tresDias}&to=${hasta}`)).res.status === 404);
+  const cq = (await colab(`/api/analytics/quality?from=${desde}&to=${hasta}`)).json;
+  ok("en la calidad, el gasto por anuncio le llega vacío", (cq?.byAd ?? []).length > 0 && cq.byAd.every((a) => a.spendCents === null && a.costPerRealCents === null), JSON.stringify(cq?.byAd?.[0]));
+  ok("tampoco puede probar la lectura de gasto (403)", (await colab("/api/settings/capi/spend", { method: "POST" })).res.status === 403);
 
   console.log("\n== Calificado callado y semana cerrada ==");
   const segunda = board.stages.filter((x) => x.kind === "open").sort((a, b) => a.position - b.position)[1];

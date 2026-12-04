@@ -146,8 +146,8 @@ export function QualitySection({
                       <Num>Reales</Num>
                       <Num>Ruido</Num>
                       <Num>Sin respuesta</Num>
-                      <Num>Gasto</Num>
-                      <Num>Costo por real</Num>
+                      {owner && <Num>Gasto</Num>}
+                      {owner && <Num>Costo por real</Num>}
                     </tr>
                   </thead>
                   <tbody>
@@ -162,8 +162,8 @@ export function QualitySection({
                           {a.ruido} <span className="text-xs text-text-3">({pct(a.ruido, a.total)})</span>
                         </Td>
                         <Td>{a.sinRespuesta}</Td>
-                        <Td>{formatSpend(a.spendCents, null)}</Td>
-                        <Td>{formatSpend(a.costPerRealCents, null)}</Td>
+                        {owner && <Td>{formatSpend(a.spendCents, null)}</Td>}
+                        {owner && <Td>{formatSpend(a.costPerRealCents, null)}</Td>}
                       </tr>
                     ))}
                   </tbody>

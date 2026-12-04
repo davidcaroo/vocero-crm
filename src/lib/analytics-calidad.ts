@@ -227,6 +227,7 @@ export type InformeDto = {
     groups: { key: QualityGroup; label: string; count: number }[];
     categories: { key: QualityCategory; label: string; group: QualityGroup; count: number; fromAds: number }[];
   };
+  /** `null` para quien no es el dueño: la inversión es solo suya. */
   spend: {
     connected: boolean;
     periodCents: number;
@@ -234,7 +235,7 @@ export type InformeDto = {
     series: { bucket: string; cents: number }[];
     campaigns: SpendBlockDto["campaigns"];
     costs: SpendBlockDto["costs"];
-  };
+  } | null;
   ads: {
     label: string;
     total: number;

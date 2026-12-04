@@ -77,7 +77,9 @@ async function kpis(organizationId: string, p: ResolvedPeriod, currency: string,
 export async function informeSemanal(
   organizationId: string,
   semana?: { from: string },
-  now = new Date()
+  now = new Date(),
+  /** `false` para quien no es el dueño: ninguna cifra de inversión en Meta. */
+  { conDinero = true }: { conDinero?: boolean } = {}
 ): Promise<InformeDto> {
   const timezone = await businessTimezone(organizationId);
   const hoy = resolvePeriod({ timezone, now }).dto.to;
@@ -127,7 +129,16 @@ export async function informeSemanal(
     acum: acum.values[key],
   });
 
-  return {
+  const kpiList = [
+    k("inversion", "Inversión", true),
+    k("contactosAnuncios", "Contactos por anuncios"),
+    k("reales", "Prospectos reales"),
+    k("reuniones", "Reuniones agendadas"),
+    k("clientes", "Clientes"),
+    k("costoReunion", "Costo por reunión", true),
+  ];
+
+  const dto: InformeDto = {
     week: { from: elegida.from, to: elegida.to },
     weeks: opciones,
     acumuladoDesde: desde,
@@ -135,14 +146,7 @@ export async function informeSemanal(
     timezone,
     currency: actual.spend.currency ?? currency,
     businessName: branding.name || null,
-    kpis: [
-      k("inversion", "Inversión", true),
-      k("contactosAnuncios", "Contactos por anuncios"),
-      k("reales", "Prospectos reales"),
-      k("reuniones", "Reuniones agendadas"),
-      k("clientes", "Clientes"),
-      k("costoReunion", "Costo por reunión", true),
-    ],
+    kpis: kpiList,
     funnel,
     quality: { total: q.total, groups: q.groups, categories: q.categories.map(({ members: _m, ...c }) => c) },
     spend: {
@@ -183,6 +187,18 @@ export async function informeSemanal(
       quality: q,
       followUp: q.byStage,
     }),
+  };
+  if (conDinero) return dto;
+  return {
+    ...dto,
+    kpis: kpiList.filter((x) => !x.money),
+    spend: null,
+    ads: dto.ads.map((a) => ({ ...a, spendCents: null, costPerRealCents: null })),
+    resumen: dto.resumen.filter((l) => !l.startsWith("Se invirtieron")),
+    borrador: dto.borrador
+      .split("\n")
+      .filter((l) => !l.includes("La inversión"))
+      .join("\n"),
   };
 }
 

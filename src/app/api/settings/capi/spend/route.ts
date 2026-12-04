@@ -4,6 +4,7 @@ import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { atribucionDisabledResponse, atribucionEnabled } from "@/server/attribution/flag";
 import { normalizeAdAccountId, syncAdSpend } from "@/server/attribution/ad-spend";
+import { canSeeSpend } from "@/server/analytics/calidad-flag";
 
 export const dynamic = "force-dynamic";
 
@@ -19,8 +20,12 @@ export const dynamic = "force-dynamic";
 
 const putSchema = z.object({ adAccountId: z.string().trim().max(40).nullable() });
 
+/** La cuenta publicitaria y su gasto son del dueño (901). */
+const soloDueno = () => apiError(403, "solo_dueno", "Solo el dueño configura el gasto publicitario");
+
 export const PUT = withAuth(async (session, req: Request) => {
   if (!atribucionEnabled()) return atribucionDisabledResponse();
+  if (!canSeeSpend(session.role)) return soloDueno();
   const body = await parseBody(req, putSchema);
   if (!body.ok) return body.response;
 
@@ -44,6 +49,7 @@ export const PUT = withAuth(async (session, req: Request) => {
 
 export const POST = withAuth(async (session) => {
   if (!atribucionEnabled()) return atribucionDisabledResponse();
+  if (!canSeeSpend(session.role)) return soloDueno();
   const res = await syncAdSpend(session.organizationId, { full: true });
   return Response.json(res, { status: res.ok ? 200 : 409 });
 });
