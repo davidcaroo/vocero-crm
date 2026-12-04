@@ -1,6 +1,6 @@
-import { createHmac } from "node:crypto";
+﻿import { createHmac } from "node:crypto";
 import { getEnv } from "@/lib/env";
-import { nextN } from "@/server/dev/wa-mock-state";
+import { nextMockWamid, nextN } from "@/server/dev/wa-mock-state";
 
 /**
  * Construye un payload real de Meta y lo entrega al webhook público por
@@ -90,17 +90,20 @@ export function buildInboundPayload(input: {
   text?: string;
   waMessageId?: string;
   timestamp?: number;
+  /** 039 — `wamid` del mensaje que el cliente cita (va en `context.id`). */
+  replyTo?: string;
 } & MockMediaInput &
   MockReferralInput) {
   const type = input.type ?? "text";
   const message: Record<string, unknown> = {
-    id: input.waMessageId ?? `wamid.mock.in.${nextN()}`,
+    id: input.waMessageId ?? nextMockWamid("in"),
     timestamp: String(input.timestamp ?? Math.floor(Date.now() / 1000)),
     type,
   };
   if (input.from) message.from = input.from;
   if (input.fromUserId) message.from_user_id = input.fromUserId;
   applyMockContent(message, type, input);
+  if (input.replyTo) message.context = { from: input.from, id: input.replyTo };
 
   // 016 — El referral solo viaja cuando la conversación nació de un anuncio, y
   // normalmente solo en el primer mensaje. Se arma igual que el real para que
@@ -178,7 +181,7 @@ export function buildEchoPayload(input: {
 } & MockMediaInput) {
   const type = input.type ?? "text";
   const message: Record<string, unknown> = {
-    id: input.waMessageId ?? `wamid.mock.echo.${nextN()}`,
+    id: input.waMessageId ?? nextMockWamid("echo"),
     timestamp: String(input.timestamp ?? Math.floor(Date.now() / 1000)),
     type,
     from: input.from ?? "5215500000000",

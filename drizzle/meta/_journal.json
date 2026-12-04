@@ -155,6 +155,13 @@
       "when": 1796329321040,
       "tag": "0021_llamadas",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796399217946,
+      "tag": "0022_responder_citando",
+      "breakpoints": true
     }
   ]
 }

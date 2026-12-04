@@ -106,6 +106,10 @@ export function nextN(): number {
  */
 const boot = Math.random().toString(36).slice(2, 8);
 
+export function nextMockWamid(kind: "out" | "in" | "echo"): string {
+  return `wamid.mock.${kind}.${boot}.${nextN()}`;
+}
+
 export function nextOutboundWamid(): string {
-  return `wamid.mock.out.${boot}.${nextN()}`;
+  return nextMockWamid("out");
 }

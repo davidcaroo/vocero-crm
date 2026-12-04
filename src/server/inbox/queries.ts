@@ -2,6 +2,7 @@ import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { isWindowOpen, windowRemainingMs } from "@/server/inbox/window";
+import { capabilitiesFor } from "@/server/channels/capabilities";
 import type { ConversationDto } from "@/lib/types";
 
 /**
@@ -170,6 +171,8 @@ export function serializeConversation(
     unreadCount: c.unreadCount,
     windowOpen: isWindowOpen(c.lastInboundAt),
     windowRemainingMs: windowRemainingMs(c.lastInboundAt),
+    // 039: la UI solo ofrece «Responder» donde el canal cita.
+    composer: { quoteReply: capabilitiesFor(c.channel).quoteReplies },
     preview,
     anuncio,
   };

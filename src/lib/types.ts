@@ -16,6 +16,8 @@ export type ConversationDto = {
   unreadCount: number;
   windowOpen: boolean;
   windowRemainingMs: number;
+  /** 039 — El canal permite responder citando (hoy solo WhatsApp). */
+  composer: { quoteReply: boolean };
   preview: string | null;
   /** 018: el anuncio que abrió la conversación, para la marca de la lista. */
   anuncio: {
@@ -79,7 +81,23 @@ export type MessageDto = {
   /** Su remitente lo editó en WhatsApp; el texto ya es el nuevo. */
   editedAt?: string | null;
   media: MessageMediaDto | null;
+  /** 039 — Tiene id en la plataforma: se le puede responder citando. */
+  quotable: boolean;
+  /** 039 — El mensaje que cita, o null si no cita ninguno. */
+  replyTo: QuotedMessageDto | null;
   createdAt: string;
+};
+
+/**
+ * 039 — Lo que se enseña de un mensaje citado. Con `id: null` el original no
+ * está en el CRM (anterior a la instalación o de un tipo que no se guarda).
+ */
+export type QuotedMessageDto = {
+  id: string | null;
+  direction: "in" | "out" | null;
+  type: string | null;
+  text: string | null;
+  mediaKind: string | null;
 };
 
 export type TemplateDto = {

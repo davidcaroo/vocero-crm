@@ -32,6 +32,8 @@ const schema = z
     adSourceId: z.string().optional(),
     // 018 — o el `referral` entero, con la forma de Meta (image_url incluida)
     referral: z.record(z.unknown()).optional(),
+    // 039 — el wamid que el cliente cita (llega en `context.id`)
+    replyTo: z.string().optional(),
   })
   .refine((v) => v.from || v.fromUserId, {
     message: "Se requiere from o fromUserId",
