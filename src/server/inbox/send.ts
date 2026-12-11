@@ -410,6 +410,9 @@ export async function sendMediaMessage(input: {
   /** 039: id local del mensaje al que se responde citando. */
   replyToMessageId?: string;
 }): Promise<SendResult> {
+  // Las notas de voz llegan como «audio/ogg; codecs=opus»: los parámetros del
+  // MIME sobran para validar y para Graph, que espera el tipo base.
+  input = { ...input, file: { ...input.file, mimeType: input.file.mimeType.split(";")[0]!.trim().toLowerCase() } };
   // Validación previa (FR-007): tipo y tamaño antes de tocar disco o red.
   const kind = validateOutgoing(input.file.mimeType, input.file.data.byteLength);
 

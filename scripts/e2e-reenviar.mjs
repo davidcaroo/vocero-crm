@@ -35,7 +35,9 @@ try {
   await api("/api/settings/whatsapp", { method: "PUT", data: { wabaId: "WABA-REENVIO", phoneNumberId: PN, token: "tok-reenvio" } });
   const A = `Origen ${S}`;
   const B = `Destino ${S}`;
-  await api("/api/dev/wa-mock/inbound", { method: "POST", data: { phoneNumberId: PN, from: `5730058${Date.now().toString().slice(-4)}`, name: A, text: `tarifa a Turbaco ${S}`, waMessageId: `wamid.fw.${S}.a` } });
+  const telA = `5730058${Date.now().toString().slice(-4)}`;
+  const msgsOrigenTel = () => telA;
+  await api("/api/dev/wa-mock/inbound", { method: "POST", data: { phoneNumberId: PN, from: telA, name: A, text: `tarifa a Turbaco ${S}`, waMessageId: `wamid.fw.${S}.a` } });
   await api("/api/dev/wa-mock/inbound", { method: "POST", data: { phoneNumberId: PN, from: `5730059${Date.now().toString().slice(-4)}`, name: B, text: `hola ${S}`, waMessageId: `wamid.fw.${S}.b` } });
   await espera(1500);
   const lista = (await (await api("/api/conversations")).json()).conversations ?? [];
@@ -81,6 +83,16 @@ try {
   ok("reenviar a la misma conversación no se permite", !mismo.ok(), String(mismo.status()));
   const noExiste = await api(`/api/conversations/${b.id}/messages/forward`, { method: "POST", data: { sourceMessageId: "msg_no_existe" } });
   ok("un mensaje que no existe → 4xx", noExiste.status() >= 400 && noExiste.status() < 500, String(noExiste.status()));
+  // Nota de voz: Meta la manda como «audio/ogg; codecs=opus» y el reenvío la rechazaba.
+  await api("/api/dev/wa-mock/inbound", { method: "POST", data: { phoneNumberId: PN, from: msgsOrigenTel(), name: A, type: "audio", mimeType: "audio/ogg; codecs=opus", mediaId: `media_voz_${S}`, waMessageId: `wamid.fw.${S}.voz` } });
+  let voz = null;
+  for (let i = 0; i < 30 && !voz; i++) {
+    await espera(500);
+    voz = ((await (await api(`/api/conversations/${a.id}/messages`)).json()).messages ?? []).find((m) => m.type === "audio" && m.media?.fetchStatus === "available");
+  }
+  ok("la nota de voz llegó y se descargó", Boolean(voz));
+  const fwVoz = await api(`/api/conversations/${b.id}/messages/forward`, { method: "POST", data: { sourceMessageId: voz?.id } });
+  ok("una nota de voz se puede reenviar", fwVoz.ok(), `${fwVoz.status()} ${(await fwVoz.text()).slice(0, 160)}`);
   ok("sin errores de página", errores.length === 0, errores.join(" | "));
 } finally {
   await browser.close();
