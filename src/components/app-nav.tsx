@@ -34,6 +34,7 @@ import { signOut } from "@/lib/auth/client";
 import { useEvents } from "@/components/use-events";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { BotonActivarAvisos } from "@/components/activar-avisos";
+import { BotonInstalar } from "@/components/pwa";
 import {
   abrirConversacionDeAviso,
   debeSonar,
@@ -272,6 +273,9 @@ export function AppNav({
       </nav>
 
       <div className="flex-1" />
+
+      {/* 048 — Solo cuando el navegador ofrece instalar la app. */}
+      <BotonInstalar className={navItemClass(false)} />
 
       <Link href="/settings" className={navItemClass(settingsActive)}>
         <Settings
