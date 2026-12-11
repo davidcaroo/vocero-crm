@@ -135,10 +135,46 @@ try {
   ok("la llamada queda en el chat con su duración", /Llamada de WhatsApp · \d+ s/.test(registro?.text ?? ""), registro?.text);
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByRole("button").filter({ hasText: ANA }).first().click();
-  // Dos apariciones: la vista previa de la lista Y el renglón del hilo.
-  const enHilo = await esperar(async () => (await page.getByText(/Llamada de WhatsApp · \d+ s/).count()) >= 2, 15000);
+  // Dos apariciones (vista previa + hilo); con 904 la vista previa ya es el resumen.
+  const veces = process.env.LLAMADAS_GRABACION ? 1 : 2;
+  const enHilo = await esperar(async () => (await page.getByText(/Llamada de WhatsApp · \d+ s/).count()) >= veces, 15000);
   ok("el renglón se ve en el hilo", !!enHilo);
   await page.screenshot({ path: `${SALIDA}/registro-en-chat.png` });
+
+  if (process.env.LLAMADAS_GRABACION) {
+    console.log("== 904: grabación, transcripción y resumen ==");
+    const resumen = await esperar(async () => (await mensajes(conv.id)).find((m) => m.type === "call_summary"), 30000);
+    ok("al colgar, el resumen de la llamada queda en el chat", /^Resumen de la llamada\n/.test(resumen?.text ?? ""), resumen?.text);
+    ok("el resumen trae el próximo paso", /Próximo paso: Enviarle la tarifa hoy/.test(resumen?.text ?? ""));
+    const tr = resumen ? await (await req.get(`${BASE}/api/calls/transcript/${resumen.id}`)).json() : {};
+    ok("la transcripción está disponible", /40 cajas/.test(tr.transcript ?? ""), JSON.stringify(tr).slice(0, 200));
+    ok("el dueño tiene el audio", !!tr.audioUrl);
+    const audio = tr.audioUrl ? await req.get(`${BASE}${tr.audioUrl}`) : null;
+    ok("el audio se descarga como audio", !!audio?.ok() && /^audio\//.test(audio.headers()["content-type"] ?? ""));
+    const subir = (id, texto) =>
+      req.post(`${BASE}/api/calls/${id}/recording`, {
+        multipart: { file: { name: "llamada.webm", mimeType: "audio/webm", buffer: Buffer.from(texto) } },
+      });
+    ok("una segunda subida a la misma llamada se rechaza (409)", (await subir(tr.callId, "otra")).status() === 409);
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByRole("button").filter({ hasText: ANA }).first().click();
+    await page.getByTestId("call-summary").first().getByRole("button", { name: "Ver transcripción" }).click();
+    ok("«Ver transcripción» la muestra en el hilo", !!(await esperar(async () => /40 cajas/.test((await page.getByTestId("call-transcript").first().textContent()) ?? ""))));
+    await page.screenshot({ path: `${SALIDA}/resumen-llamada.png` });
+
+    // Camino infeliz: el proveedor no transcribe → aviso en el chat, el audio queda.
+    let r2 = await llamadaPorApi(conv.id);
+    const cf = await r2.json();
+    const cx = await esperar(async () => (await outbox()).find((m) => m.type === "call:connect" && m.body?.biz_opaque_callback_data === cf.id));
+    ok("sin contestar no se acepta grabación (422)", (await subir(cf.id, "x")).status() === 422);
+    await evento({ waCallId: cx?.waMessageId ?? "x", event: "accepted" });
+    await esperar(async () => (await (await req.get(`${BASE}/api/calls/${cf.id}`)).json()).status === "accepted");
+    await req.post(`${BASE}/api/calls/${cf.id}/terminate`);
+    ok("la grabación se recibe (202)", (await subir(cf.id, "FALLA")).status() === 202);
+    const aviso = await esperar(async () => (await mensajes(conv.id)).find((m) => m.type === "call_summary" && /No se pudo transcribir/.test(m.text)), 30000);
+    ok("si el proveedor falla, queda el aviso en el chat sin colgarse", !!aviso);
+  }
 
   console.log("== Caminos infelices ==");
   let res = await llamadaPorApi(conv.id);

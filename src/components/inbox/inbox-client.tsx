@@ -51,13 +51,16 @@ const isWideEnoughForPanel = () =>
 export function InboxClient({
   channels,
   llamadas = false,
+  grabacion = false,
 }: {
   channels: readonly Channel[];
   /** 903: bandera LLAMADAS encendida en el servidor. */
   llamadas?: boolean;
+  /** 904: bandera LLAMADAS_GRABACION. */
+  grabacion?: boolean;
 }) {
   const multiChannel = channels.length > 1;
-  const waCall = useWaCall();
+  const waCall = useWaCall({ grabar: grabacion });
   const [conversations, setConversations] = useState<ConversationDto[] | null>(
     null
   );

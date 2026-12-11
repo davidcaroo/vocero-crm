@@ -13,5 +13,8 @@ export async function register(): Promise<void> {
     // 901: gasto publicitario cada 6 h (no-op sin ATRIBUCION ni cuenta puesta).
     const { startAdSpendScheduler } = await import("./server/attribution/ad-spend");
     startAdSpendScheduler();
+    // 904: borra audios de llamadas de más de 90 días (no-op sin LLAMADAS_GRABACION).
+    const { startRecordingScheduler } = await import("./server/calls/recording");
+    startRecordingScheduler();
   }
 }

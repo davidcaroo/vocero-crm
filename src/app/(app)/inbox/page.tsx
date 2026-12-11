@@ -2,6 +2,7 @@ import { InboxClient } from "@/components/inbox/inbox-client";
 import { CHANNEL_ORDER } from "@/lib/channels";
 import { enabledChannels } from "@/server/channels/enabled";
 import { llamadasEnabled } from "@/server/calls/flag";
+import { grabacionEnabled } from "@/server/calls/recording";
 
 export const dynamic = "force-dynamic";
 
@@ -16,5 +17,5 @@ export default function InboxPage() {
   const enabled = enabledChannels();
   const channels = CHANNEL_ORDER.filter((c) => enabled.has(c));
 
-  return <InboxClient channels={channels} llamadas={llamadasEnabled()} />;
+  return <InboxClient channels={channels} llamadas={llamadasEnabled()} grabacion={grabacionEnabled()} />;
 }

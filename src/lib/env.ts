@@ -48,6 +48,10 @@ const envSchema = z.object({
   // un numero SOLO en Cloud API (no en la app): LLAMADAS_PHONE_NUMBER_ID.
   LLAMADAS: z.string().optional(),
   LLAMADAS_PHONE_NUMBER_ID: z.string().optional(),
+  // 904: grabar, transcribir y resumir las llamadas. Apagada por defecto.
+  // Transcribe por el mismo proveedor OpenRouter-compatible (/v1/audio/transcriptions).
+  LLAMADAS_GRABACION: z.string().optional(),
+  LLAMADAS_TRANSCRIBE_MODEL: z.string().default("whisper-large-v3-turbo"),
   // 015: bases de los conectores. Solo se sobreescriben para apuntar a los
   // mocks en el self-test; en producción se usan las reales.
   ZOOM_BASE_URL: z.string().url().default("https://api.zoom.us/v2"),

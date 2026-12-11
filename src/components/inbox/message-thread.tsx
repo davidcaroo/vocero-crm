@@ -1,5 +1,6 @@
 "use client";
 
+import { CallSummaryBlock } from "./call-summary";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -367,6 +368,9 @@ export function MessageThread({
                     <Phone className="mt-[3px] h-3.5 w-3.5 shrink-0" strokeWidth={1.7} />
                     <span>{m.text}</span>
                   </span>
+                ) : m.type === "call_summary" ? (
+                  // 904: resumen y transcripción de una llamada grabada.
+                  <CallSummaryBlock messageId={m.id} text={m.text} />
                 ) : m.type === "call_line" ? (
                   // 903: le escribió al número de llamadas, no al principal.
                   <span className="block">
@@ -416,7 +420,7 @@ export function MessageThread({
                   <span className="font-mono text-[10px] tracking-[0.04em] text-text-3">
                     {bubbleTime(m.createdAt)}
                   </span>
-                  {out && m.type !== "call" && <StatusTicks status={m.status} />}
+                  {out && m.type !== "call" && m.type !== "call_summary" && <StatusTicks status={m.status} />}
                 </span>
                 {out && m.status === "failed" && (
                   // El triángulo solo decía "algo falló". El motivo lo manda

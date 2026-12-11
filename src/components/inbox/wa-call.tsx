@@ -32,6 +32,8 @@ export type CallState = {
   error: string | null;
   outcome: string | null;
   muted: boolean;
+  /** 904: la llamada se está grabando (el asesor debe avisarle al cliente). */
+  recording: boolean;
 };
 
 const POLL_MS = 1000;
@@ -59,15 +61,60 @@ function iceGathered(pc: RTCPeerConnection): Promise<void> {
   });
 }
 
-export function useWaCall() {
+/**
+ * 904 — Graba las dos voces (micrófono + cliente) mezcladas en el navegador.
+ * Opus a 32 kbps: ~100 min caben en los 25 MB que acepta Whisper.
+ */
+function startRecorder(local: MediaStream, remote: MediaStream | null): { rec: MediaRecorder; chunks: Blob[]; ctx: AudioContext } | null {
+  if (typeof MediaRecorder === "undefined") return null;
+  try {
+    const ctx = new AudioContext();
+    const dest = ctx.createMediaStreamDestination();
+    ctx.createMediaStreamSource(local).connect(dest);
+    // Sin la voz del cliente (no llegó su pista) se graba al menos al asesor.
+    if (remote?.getAudioTracks().length) ctx.createMediaStreamSource(remote).connect(dest);
+    const mimeType = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"].find((m) =>
+      MediaRecorder.isTypeSupported(m)
+    );
+    const rec = new MediaRecorder(dest.stream, { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond: 32_000 });
+    const chunks: Blob[] = [];
+    rec.ondataavailable = (e) => e.data.size > 0 && chunks.push(e.data);
+    rec.start(5000);
+    return { rec, chunks, ctx };
+  } catch {
+    return null;
+  }
+}
+
+export function useWaCall({ grabar = false }: { grabar?: boolean } = {}) {
   const [call, setCall] = useState<CallState | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const callIdRef = useRef<string | null>(null);
   const answeredRef = useRef(false);
+  const remoteRef = useRef<MediaStream | null>(null);
+  const recRef = useRef<ReturnType<typeof startRecorder>>(null);
+
+  /** Para la grabación y la sube; si falla la subida, la llamada igual quedó registrada. */
+  const stopRecording = useCallback(() => {
+    const r = recRef.current;
+    const id = callIdRef.current;
+    recRef.current = null;
+    if (!r) return;
+    r.rec.onstop = () => {
+      void r.ctx.close().catch(() => {});
+      if (!id || r.chunks.length === 0) return;
+      const blob = new Blob(r.chunks, { type: r.rec.mimeType || "audio/webm" });
+      const form = new FormData();
+      form.set("file", blob, "llamada.webm");
+      void fetch(`/api/calls/${id}/recording`, { method: "POST", body: form }).catch(() => {});
+    };
+    if (r.rec.state !== "inactive") r.rec.stop();
+  }, []);
 
   const cleanup = useCallback(() => {
+    stopRecording();
     pcRef.current?.close();
     pcRef.current = null;
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -75,7 +122,8 @@ export function useWaCall() {
     if (audioRef.current) audioRef.current.srcObject = null;
     callIdRef.current = null;
     answeredRef.current = false;
-  }, []);
+    remoteRef.current = null;
+  }, [stopRecording]);
 
   const finish = useCallback(
     (patch: Partial<CallState>) => {
@@ -90,7 +138,7 @@ export function useWaCall() {
   const start = useCallback(
     async (conversationId: string, name: string) => {
       if (callIdRef.current || pcRef.current) return;
-      setCall({ conversationId, name, phase: "starting", callId: null, acceptedAt: null, error: null, outcome: null, muted: false });
+      setCall({ conversationId, name, phase: "starting", callId: null, acceptedAt: null, error: null, outcome: null, muted: false, recording: false });
       let stream: MediaStream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -104,7 +152,8 @@ export function useWaCall() {
       stream.getTracks().forEach((t) => pc.addTrack(t, stream));
       pc.ontrack = (e) => {
         if (!audioRef.current) audioRef.current = new Audio();
-        audioRef.current.srcObject = e.streams[0] ?? new MediaStream([e.track]);
+        remoteRef.current = e.streams[0] ?? new MediaStream([e.track]);
+        audioRef.current.srcObject = remoteRef.current;
         void audioRef.current.play().catch(() => {});
       };
       try {
@@ -153,7 +202,13 @@ export function useWaCall() {
         finish({ phase: dto.status, outcome: dto.outcome, error: dto.error, acceptedAt: dto.acceptedAt });
         return;
       }
-      setCall((c) => (c ? { ...c, phase: dto.status, acceptedAt: dto.acceptedAt } : c));
+      // 904: se graba desde que el cliente contesta.
+      let recording = Boolean(recRef.current);
+      if (grabar && dto.status === "accepted" && !recRef.current && streamRef.current) {
+        recRef.current = startRecorder(streamRef.current, remoteRef.current);
+        recording = Boolean(recRef.current);
+      }
+      setCall((c) => (c ? { ...c, phase: dto.status, acceptedAt: dto.acceptedAt, recording } : c));
     };
     const t = setInterval(() => void tick(), POLL_MS);
     void tick();
@@ -161,7 +216,7 @@ export function useWaCall() {
       stop = true;
       clearInterval(t);
     };
-  }, [activeId, finish]);
+  }, [activeId, finish, grabar]);
 
   const hangup = useCallback(async () => {
     const id = callIdRef.current;
@@ -237,7 +292,7 @@ export function CallBar({
         : call.phase === "ringing"
           ? "Timbrando…"
           : call.phase === "accepted"
-            ? `En llamada · ${elapsed}`
+            ? `En llamada · ${elapsed}${call.recording ? " · Grabando" : ""}`
             : call.error ?? OUTCOME_LABEL[call.outcome ?? ""] ?? "Llamada terminada";
 
   return (
@@ -262,6 +317,11 @@ export function CallBar({
         <p className={cn("mt-0.5 text-[12.5px] leading-snug", call.phase === "failed" ? "text-danger-text" : "text-text-2")}>
           {label}
         </p>
+        {live && call.recording && (
+          <p data-testid="call-recording-notice" className="mt-1 text-[12px] leading-snug text-text-3">
+            Dile al cliente: «Esta llamada se graba para darle un mejor servicio».
+          </p>
+        )}
       </div>
       {live && (
         <>

@@ -343,7 +343,7 @@ export async function POST(req: Request, ctx: Params) {
       }
     }
     const n = nextN();
-    const callId = action === "connect" ? `wacid.mock${n}` : String(body.call_id ?? "");
+    const callId = action === "connect" ? `wacid.mock${Date.now().toString(36)}.${n}` : String(body.call_id ?? "");
     state.outbox.push({
       n,
       waMessageId: callId,

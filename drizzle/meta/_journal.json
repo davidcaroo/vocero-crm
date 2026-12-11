@@ -162,6 +162,13 @@
       "when": 1796399217946,
       "tag": "0022_responder_citando",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797005125468,
+      "tag": "0023_llamadas_transcripcion",
+      "breakpoints": true
     }
   ]
 }

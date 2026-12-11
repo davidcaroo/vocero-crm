@@ -1233,6 +1233,17 @@ export const waCall = pgTable(
     durationSec: integer("duration_sec"),
     acceptedAt: timestamp("accepted_at"),
     endedAt: timestamp("ended_at"),
+    /** 904 — grabación (ambas voces, la arma el navegador del asesor). Ruta en MEDIA_DIR; null si no hay o ya se borró. */
+    recordingPath: text("recording_path"),
+    recordingMime: text("recording_mime"),
+    /** Se borra el audio a los 90 días; la transcripción y el resumen quedan. */
+    recordingDeletedAt: timestamp("recording_deleted_at"),
+    transcriptStatus: text("transcript_status", { enum: ["pending", "done", "failed"] }),
+    transcript: text("transcript"),
+    /** { resumen, puntos[], proximoPaso } del modelo. */
+    summary: jsonb("summary"),
+    /** El renglón «Resumen de la llamada» en el chat. */
+    summaryMessageId: text("summary_message_id"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },

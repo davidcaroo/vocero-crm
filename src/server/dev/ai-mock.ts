@@ -15,6 +15,15 @@ export function aiMockCompletion(messages: InMessage[]): string {
   const lastUser =
     [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
 
+  // 904: resumen de una llamada grabada.
+  if (system.includes("transcripción de una llamada de WhatsApp")) {
+    return JSON.stringify({
+      resumen: "El cliente quiere enviar cajas a Cartagena cada semana.",
+      puntos: ["40 cajas por semana", "Destino: Cartagena"],
+      proximoPaso: "Enviarle la tarifa hoy",
+    });
+  }
+
   // Juez del Laboratorio: veredicto determinista por persona. Para cerrar el
   // loop del self-test, la persona fuera_de_kb pasa a verde si el CONOCIMIENTO
   // configurado ya cubre garantías/devoluciones (sugerencia aplicada).
