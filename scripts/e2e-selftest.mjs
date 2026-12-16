@@ -1260,6 +1260,7 @@ async function main() {
   await atribucionChecks();
   await anuncioDeOrigenChecks();
   await r11BotChecks();
+  await cotizadorChecks(bsuidConv);
 
   console.log(`\n===== ${checks - failures}/${checks} checks OK, ${failures} fallos =====`);
   process.exit(failures > 0 ? 1 : 0);
@@ -3137,4 +3138,60 @@ async function r11BotChecks() {
     );
   }
   await api("/api/agent/profile", { method: "PUT", body: JSON.stringify({ enabled: false }) });
+}
+
+/* ============================================================
+ * 905 — Cotizador Logincargo (tests/e2e/905-cotizador.md)
+ * ============================================================ */
+async function cotizadorChecks(conv) {
+  const encendido = /^(on|1|true|si|sí|yes)$/i.test((process.env.COTIZADOR ?? "").trim());
+  console.log("\n== 905: cotizador ==");
+  if (!encendido) {
+    for (const ruta of ["/api/quotes", "/cotizador"]) {
+      const { res } = await api(ruta);
+      ok(`${ruta} → 404 con el cotizador apagado`, res.status === 404, `status=${res.status}`);
+    }
+    return;
+  }
+
+  // 60 envíos/semana a Cartagena con 10 %: 4 cajas que suman 180 kg →
+  // promedio 45 kg → 10.900 + 15×410 = 17.050 c/u × 4 = 68.200; -10 % = 61.380;
+  // + seguro $1.200 (valor declarado 200.000) = 62.580 por envío.
+  const input = {
+    destinoId: "cartagena",
+    cajas: [60, 40, 50, 30].map((pesoKg) => ({ largo: 10, ancho: 10, alto: 10, pesoKg, cantidad: 1 })),
+    enviosSemana: 60,
+    valorDeclarado: 200000,
+    descuentoPct: 10,
+  };
+  const pagina = await api(`/cotizador?contactId=${conv?.contact.id}&conversationId=${conv?.id}`);
+  ok("/cotizador abre con el contacto", pagina.res.ok, `status=${pagina.res.status}`);
+
+  const malo = await api("/api/quotes", { method: "POST", body: JSON.stringify({ input: { ...input, descuentoPct: 20 } }) });
+  ok("descuento fuera de la lista → 422", malo.res.status === 422, `status=${malo.res.status}`);
+
+  const creada = await api("/api/quotes", {
+    method: "POST",
+    // Totales falsos del cliente: el servidor los ignora y recalcula.
+    body: JSON.stringify({ input, contactId: conv?.contact.id, porMes: 1 }),
+  });
+  const q = creada.json?.quote;
+  ok("cotización guardada con consecutivo", creada.res.status === 201 && /^COT-\d{4}-\d{4}$/.test(q?.numero ?? ""), JSON.stringify(creada.json));
+  ok("total mensual recalculado en el servidor", q?.totalMes === Math.round(62580 * 60 * 52 / 12), `totalMes=${q?.totalMes}`);
+
+  const lista = await api(`/api/quotes?contactId=${conv?.contact.id}`);
+  ok("aparece en la ficha del contacto", (lista.json?.quotes ?? []).some((x) => x.id === q?.id), JSON.stringify(lista.json));
+
+  const prop = await api(`/cotizacion/${q?.id}`);
+  const html = await prop.res.text();
+  ok("propuesta imprimible con número y total", prop.res.ok && html.includes(q?.numero ?? "-") && html.includes("62.580"), `status=${prop.res.status}`);
+
+  await api("/api/dev/wa-mock/outbox", { method: "DELETE" });
+  const env = await api(`/api/quotes/${q?.id}/send`, { method: "POST", body: JSON.stringify({ conversationId: conv?.id }) });
+  ok("enviada por WhatsApp", env.res.ok, JSON.stringify(env.json));
+  const outbox = (await api("/api/dev/wa-mock/outbox")).json?.outbox ?? [];
+  ok("el wa-mock recibió la propuesta", JSON.stringify(outbox).includes(q?.numero ?? "-"), JSON.stringify(outbox).slice(0, 300));
+
+  const ajena = await api(`/api/quotes/${q?.id}/send`, { method: "POST", body: JSON.stringify({ conversationId: "cv_no_existe" }) });
+  ok("conversación ajena → error claro, sin colgarse", ajena.res.status >= 400 && ajena.res.status < 500, `status=${ajena.res.status}`);
 }

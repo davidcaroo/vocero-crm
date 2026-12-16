@@ -48,6 +48,8 @@ const envSchema = z.object({
   // un numero SOLO en Cloud API (no en la app): LLAMADAS_PHONE_NUMBER_ID.
   LLAMADAS: z.string().optional(),
   LLAMADAS_PHONE_NUMBER_ID: z.string().optional(),
+  // 905: cotizador con el tarifario Logincargo 2026. Apagado por defecto. Ej.: COTIZADOR=on
+  COTIZADOR: z.string().optional(),
   // 904: grabar, transcribir y resumir las llamadas. Apagada por defecto.
   // Transcribe por el mismo proveedor OpenRouter-compatible (/v1/audio/transcriptions).
   LLAMADAS_GRABACION: z.string().optional(),

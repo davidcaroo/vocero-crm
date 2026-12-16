@@ -16,6 +16,7 @@ import {
   AlertTriangle,
   CalendarDays,
   ChartColumn,
+  Calculator,
   FlaskConical,
   Inbox,
   Kanban,
@@ -85,6 +86,13 @@ const AGENDA_ITEM: NavItem = {
   icon: CalendarDays,
 };
 
+/** 905 — "Cotizador" solo existe si esta instancia lo encendió. */
+const COTIZADOR_ITEM: NavItem = {
+  href: "/cotizador",
+  label: "Cotizador",
+  icon: Calculator,
+};
+
 /**
  * Un renglón del menú, como el `side-item` del mockup de la landing: texto
  * semibold, esquinas de 9px y, activo, lavado del acento con tinta azul.
@@ -109,6 +117,7 @@ export function AppNav({
   theme,
   commit,
   agenda = false,
+  cotizador = false,
   open = false,
   onClose,
 }: {
@@ -128,6 +137,8 @@ export function AppNav({
    * todavía debe ver la entrada igual.
    */
   agenda?: boolean;
+  /** 905 — ¿hay cotizador en esta instancia? Viene del servidor por prop. */
+  cotizador?: boolean;
   /** Solo aplica por debajo de `lg`: en escritorio el lateral es fijo. */
   open?: boolean;
   onClose?: () => void;
@@ -213,9 +224,16 @@ export function AppNav({
   const settingsActive = pathname.startsWith("/settings");
   // Citas va después de Pipeline: es el paso siguiente de un trato, no una
   // sección aparte.
-  const items = agenda
+  const conAgenda = agenda
     ? [...NAV.slice(0, 2), AGENDA_ITEM, ...NAV.slice(2)]
     : NAV;
+  // 905 — Cotizador va justo después de Contactos: se cotiza a un cliente.
+  const items = cotizador
+    ? (() => {
+        const i = conAgenda.findIndex((n) => n.href === "/contacts") + 1;
+        return [...conAgenda.slice(0, i), COTIZADOR_ITEM, ...conAgenda.slice(i)];
+      })()
+    : conAgenda;
 
   return (
     <aside

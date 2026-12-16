@@ -169,6 +169,13 @@
       "when": 1797005125468,
       "tag": "0023_llamadas_transcripcion",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797451992645,
+      "tag": "0024_cotizaciones",
+      "breakpoints": true
     }
   ]
 }

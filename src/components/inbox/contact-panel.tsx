@@ -25,6 +25,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { FichaPanel } from "@/components/ficha-panel";
 import { LossReasonDialog } from "@/components/pipeline/loss-reason-dialog";
+import { CotizacionesContacto } from "@/components/cotizador/cotizaciones-contacto";
 
 const HANDOFF_LABELS: Record<string, string> = {
   cliente: "El cliente pidió un humano",
@@ -401,6 +402,9 @@ export function ContactPanel({
 
         {/* Ficha: lo que se SABE del lead. Va antes de Notas —lo que alguien
             OPINA— porque es lo que se consulta a mitad de una conversación. */}
+        {/* 905 — cotizaciones (solo si la instancia tiene cotizador). */}
+        <CotizacionesContacto contactId={contactId} conversationId={conversation.id} refreshKey={refreshKey} />
+
         <FichaPanel ficha={ficha} onSave={saveFicha} />
 
         {/* Notas */}

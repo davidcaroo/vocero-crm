@@ -29,6 +29,7 @@ export function AppShell({
   theme,
   commit,
   agenda = false,
+  cotizador = false,
   children,
 }: {
   branding: Branding;
@@ -39,6 +40,8 @@ export function AppShell({
   commit?: ResolvedCommit;
   /** 015 — ¿esta instancia tiene agenda? Lo decide el servidor. */
   agenda?: boolean;
+  /** 905 — ¿esta instancia tiene cotizador? Lo decide el servidor. */
+  cotizador?: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -77,6 +80,7 @@ export function AppShell({
         role={role}
         theme={theme}
         agenda={agenda}
+        cotizador={cotizador}
         open={navOpen}
         onClose={() => setNavOpen(false)}
       />

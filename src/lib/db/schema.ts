@@ -1249,3 +1249,36 @@ export const waCall = pgTable(
   },
   (t) => [index("wa_call_org_conv_idx").on(t.organizationId, t.conversationId, t.createdAt)]
 );
+
+/* ============================================================
+ * 905 — Cotizador Logincargo (módulo propio, bandera COTIZADOR)
+ * ============================================================ */
+
+/**
+ * Cotización guardada. `input` es lo que tecleó el asesor; `resultado` lo
+ * recalcula el servidor con el tarifario vigente al guardar (nunca se confía
+ * en totales del cliente). Si el tarifario cambia, la cotización vieja
+ * conserva sus números.
+ */
+export const quote = pgTable(
+  "quote",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    /** Null: cotización rápida sin cliente en el CRM. */
+    contactId: text("contact_id").references(() => contact.id, { onDelete: "set null" }),
+    /** COT-2026-0001, consecutivo por organización y año. */
+    numero: text("numero").notNull(),
+    input: jsonb("input").notNull(),
+    resultado: jsonb("resultado").notNull(),
+    totalMes: integer("total_mes").notNull(),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("quote_org_numero_uq").on(t.organizationId, t.numero),
+    index("quote_org_contact_idx").on(t.organizationId, t.contactId, t.createdAt),
+  ]
+);

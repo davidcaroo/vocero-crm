@@ -37,6 +37,8 @@ const prefixes = {
   adSpendDaily: "asd",
   // 903 — llamadas de WhatsApp
   waCall: "call",
+  // 905 — cotizador
+  quote: "qt",
 } as const;
 
 export type IdKind = keyof typeof prefixes;
