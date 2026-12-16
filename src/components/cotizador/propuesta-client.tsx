@@ -157,7 +157,8 @@ export function PropuestaClient({
           <Fila k="Valor por caja" v={formatoCop(r.fleteCajaPromedio)} />
           <Fila k={`Flete por envío (× ${r.cajasPorEnvio})`} v={formatoCop(r.fleteBruto)} />
           {r.descuento > 0 && <Fila k={`Descuento comercial ${input.descuentoPct}%`} v={`- ${formatoCop(r.descuento)}`} />}
-          <Fila k={`Seguro (valor declarado ${formatoCop(input.valorDeclarado)})`} v={formatoCop(r.seguro)} />
+          <Fila k="Valor declarado" v={formatoCop(input.valorDeclarado)} />
+          <Fila k="Seguro" v={formatoCop(r.seguro)} />
           <Fila k="Total por envío" v={formatoCop(r.porEnvio)} fuerte />
           <div className="border-t pt-1" />
           <Fila k={`Semanal (${input.enviosSemana} envíos)`} v={formatoCop(r.porSemana)} />

@@ -232,6 +232,7 @@ export function CotizadorClient({
                   <Fila k="Valor por caja" v={formatoCop(r.fleteCajaPromedio)} />
                   <Fila k={`Flete por envío (× ${r.cajasPorEnvio})`} v={formatoCop(r.fleteBruto)} />
                   {r.descuento > 0 && <Fila k={`Descuento ${descuentoPct}%`} v={`- ${formatoCop(r.descuento)}`} />}
+                  <Fila k="Valor declarado" v={formatoCop(valorDeclarado)} />
                   <Fila k="Seguro" v={formatoCop(r.seguro)} />
                   <Fila k="Total por envío" v={formatoCop(r.porEnvio)} fuerte />
                   <div className="my-2 border-t" />
