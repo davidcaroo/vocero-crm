@@ -106,7 +106,9 @@ export function PropuestaClient({
       <article className="mx-auto max-w-[210mm] space-y-5 bg-card p-8 text-[13px] leading-relaxed print:max-w-none print:p-0">
         <header className="flex items-end justify-between border-b-2 border-brand pb-3">
           <div>
-            <p className="text-2xl font-bold tracking-tight text-brand-text">{empresa}</p>
+            {/* PNG local en /public: sale igual en pantalla y en el PDF impreso. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logincargo-logo.png" alt={empresa} width={544} height={150} className="mb-1 h-12 w-auto" />
             <p className="text-text-2">Propuesta de servicio de transporte</p>
           </div>
           <div className="text-right">
