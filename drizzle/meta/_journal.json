@@ -176,6 +176,13 @@
       "when": 1797451992645,
       "tag": "0024_cotizaciones",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797456960069,
+      "tag": "0025_cotizaciones_borrado",
+      "breakpoints": true
     }
   ]
 }

@@ -3194,4 +3194,16 @@ async function cotizadorChecks(conv) {
 
   const ajena = await api(`/api/quotes/${q?.id}/send`, { method: "POST", body: JSON.stringify({ conversationId: "cv_no_existe" }) });
   ok("conversación ajena → error claro, sin colgarse", ajena.res.status >= 400 && ajena.res.status < 500, `status=${ajena.res.status}`);
+
+  // El operador E2E es el dueño: puede borrar. Borrado lógico.
+  const prop2 = await api(`/cotizacion/${q?.id}`);
+  ok("la propuesta trae el pie de contacto", (await prop2.res.text()).includes("sac@logincargo.com.co"));
+  const borrada = await api(`/api/quotes/${q?.id}`, { method: "DELETE" });
+  ok("el dueño borra la cotización", borrada.res.ok, JSON.stringify(borrada.json));
+  const tras = await api(`/api/quotes?contactId=${conv?.contact.id}`);
+  ok("ya no aparece en la ficha", !(tras.json?.quotes ?? []).some((x) => x.id === q?.id));
+  const otraVez = await api(`/api/quotes/${q?.id}`, { method: "DELETE" });
+  ok("borrar dos veces → 404", otraVez.res.status === 404, `status=${otraVez.res.status}`);
+  const nueva = await api("/api/quotes", { method: "POST", body: JSON.stringify({ input, contactId: conv?.contact.id }) });
+  ok("el número borrado no se reutiliza", nueva.json?.quote?.numero && nueva.json.quote.numero !== q?.numero, `${q?.numero} → ${nueva.json?.quote?.numero}`);
 }

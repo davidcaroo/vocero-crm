@@ -1276,6 +1276,12 @@ export const quote = pgTable(
     totalMes: integer("total_mes").notNull(),
     createdBy: text("created_by"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
+    /**
+     * Borrada por el dueño/admin. No se elimina la fila: así su número no se
+     * reutiliza para otro cliente (pudo ya enviarse por WhatsApp).
+     */
+    deletedAt: timestamp("deleted_at"),
+    deletedBy: text("deleted_by"),
   },
   (t) => [
     uniqueIndex("quote_org_numero_uq").on(t.organizationId, t.numero),

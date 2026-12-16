@@ -1,4 +1,4 @@
-import { and, desc, eq, like } from "drizzle-orm";
+import { and, desc, eq, isNull, like } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
@@ -57,6 +57,7 @@ export async function listarCotizaciones(organizationId: string, contactId?: str
       scoped(
         schema.quote.organizationId,
         organizationId,
+        isNull(schema.quote.deletedAt),
         contactId ? eq(schema.quote.contactId, contactId) : undefined
       )
     )
@@ -72,7 +73,22 @@ export async function obtenerCotizacion(organizationId: string, id: string) {
       schema.contact,
       and(eq(schema.contact.id, schema.quote.contactId), eq(schema.contact.organizationId, organizationId))
     )
-    .where(scoped(schema.quote.organizationId, organizationId, eq(schema.quote.id, id)))
+    .where(scoped(schema.quote.organizationId, organizationId, eq(schema.quote.id, id), isNull(schema.quote.deletedAt)))
     .limit(1);
   return row ?? null;
+}
+
+/** Solo el dueño o un admin borran cotizaciones. */
+export function puedeBorrarCotizacion(role: string): boolean {
+  return role === "owner" || role === "admin";
+}
+
+/** Borrado lógico: devuelve false si no existía o ya estaba borrada. */
+export async function borrarCotizacion(organizationId: string, id: string, userId: string): Promise<boolean> {
+  const rows = await getDb()
+    .update(schema.quote)
+    .set({ deletedAt: new Date(), deletedBy: userId })
+    .where(scoped(schema.quote.organizationId, organizationId, eq(schema.quote.id, id), isNull(schema.quote.deletedAt)))
+    .returning({ id: schema.quote.id });
+  return rows.length > 0;
 }

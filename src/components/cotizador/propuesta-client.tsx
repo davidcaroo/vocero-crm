@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { MessageCircle, Printer } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { MessageCircle, Printer, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { formatoCop, formatoKg, type CotizacionInput, type CotizacionResultado } from "@/lib/cotizador/calcular";
 import { FACTOR_VOL, VIGENCIA_DIAS } from "@/lib/cotizador/tarifas-2026";
 
@@ -16,6 +18,7 @@ export function PropuestaClient({
   cliente,
   contactId,
   conversationId,
+  puedeBorrar,
   input,
   r,
 }: {
@@ -26,11 +29,16 @@ export function PropuestaClient({
   cliente: string | null;
   contactId: string | null;
   conversationId: string | null;
+  /** Dueño o admin: lo decide el servidor (la API lo vuelve a exigir). */
+  puedeBorrar: boolean;
   input: CotizacionInput;
   r: CotizacionResultado;
 }) {
   const [envio, setEnvio] = useState<{ ok: boolean; msg: string } | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [confirmarBorrado, setConfirmarBorrado] = useState(false);
+  const [borrando, setBorrando] = useState(false);
+  const router = useRouter();
 
   // El PDF siempre en claro: en oscuro saldría una hoja negra.
   useEffect(() => {
@@ -63,6 +71,20 @@ export function PropuestaClient({
     });
   }
 
+  async function borrar() {
+    setBorrando(true);
+    const res = await fetch(`/api/quotes/${id}`, { method: "DELETE" }).catch(() => null);
+    if (res?.ok) {
+      router.push(volver);
+      router.refresh();
+      return;
+    }
+    const body = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
+    setBorrando(false);
+    setConfirmarBorrado(false);
+    setEnvio({ ok: false, msg: body?.error?.message ?? "No se pudo borrar. Revisa tu conexión." });
+  }
+
   const dia = new Date(fecha).toLocaleDateString("es-CO", { timeZone: "America/Bogota", dateStyle: "long" });
   const volver = conversationId ? `/inbox?conversation=${encodeURIComponent(conversationId)}` : "/cotizador";
 
@@ -82,6 +104,11 @@ export function PropuestaClient({
             Nueva cotización
           </Link>
           <div className="ml-auto flex gap-2">
+            {puedeBorrar && (
+              <Button variant="ghost" onClick={() => setConfirmarBorrado(true)} data-testid="cot-borrar">
+                <Trash2 className="h-4 w-4" /> Borrar
+              </Button>
+            )}
             {conversationId && (
               <Button variant="secondary" disabled={enviando} onClick={() => void enviar()} data-testid="cot-enviar">
                 <MessageCircle className="h-4 w-4" />
@@ -102,6 +129,17 @@ export function PropuestaClient({
           </p>
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirmarBorrado}
+        title={`¿Borrar la cotización ${numero}?`}
+        description="Deja de aparecer en el cotizador y en la ficha del cliente. Su número no se vuelve a usar."
+        confirmLabel="Borrar"
+        destructive
+        busy={borrando}
+        onConfirm={() => void borrar()}
+        onCancel={() => setConfirmarBorrado(false)}
+      />
 
       <article className="mx-auto max-w-[210mm] space-y-5 bg-card p-8 text-[13px] leading-relaxed print:max-w-none print:p-0">
         <header className="flex items-end justify-between border-b-2 border-brand pb-3">
@@ -184,6 +222,14 @@ export function PropuestaClient({
             <li>Vigencia de la propuesta: {VIGENCIA_DIAS} días desde su fecha.</li>
           </ul>
         </section>
+
+        <footer className="border-t-2 border-brand pt-3 text-center text-xs text-text-2">
+          <p className="font-semibold text-foreground">Logincargo S.A.S. · NIT 900.741.732-7</p>
+          <p>Logística y reexpediciones · Cartagena, Bolívar</p>
+          <p>
+            Tel. +57 318 160 4146 · +57 318 941 4600 · sac@logincargo.com.co
+          </p>
+        </footer>
       </article>
     </div>
   );

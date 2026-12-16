@@ -3,7 +3,7 @@ import { getSessionOrNull } from "@/lib/auth/session";
 import type { CotizacionInput, CotizacionResultado } from "@/lib/cotizador/calcular";
 import { getBranding } from "@/server/branding";
 import { cotizadorEnabled } from "@/server/cotizador/flag";
-import { obtenerCotizacion } from "@/server/cotizador/store";
+import { obtenerCotizacion, puedeBorrarCotizacion } from "@/server/cotizador/store";
 import { PropuestaClient } from "@/components/cotizador/propuesta-client";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +36,7 @@ export default async function PropuestaPage({
       cliente={row.contactName}
       contactId={row.quote.contactId}
       conversationId={conversationId ?? null}
+      puedeBorrar={puedeBorrarCotizacion(session.role)}
       input={row.quote.input as CotizacionInput}
       r={row.quote.resultado as CotizacionResultado}
     />
