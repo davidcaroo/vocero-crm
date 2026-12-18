@@ -3206,4 +3206,16 @@ async function cotizadorChecks(conv) {
   ok("borrar dos veces → 404", otraVez.res.status === 404, `status=${otraVez.res.status}`);
   const nueva = await api("/api/quotes", { method: "POST", body: JSON.stringify({ input, contactId: conv?.contact.id }) });
   ok("el número borrado no se reutiliza", nueva.json?.quote?.numero && nueva.json.quote.numero !== q?.numero, `${q?.numero} → ${nueva.json?.quote?.numero}`);
+
+  // Sin medidas (en 0): se cobra el kilo físico. 1 caja de 45 kg → 17.050 + 1.200 = 18.250.
+  const sinMed = await api("/api/quotes", {
+    method: "POST",
+    body: JSON.stringify({
+      input: { ...input, cajas: [{ largo: 0, ancho: 0, alto: 0, pesoKg: 45, cantidad: 1 }], enviosSemana: 1, descuentoPct: 0 },
+    }),
+  });
+  const qs = sinMed.json?.quote;
+  ok("cotiza sin medidas, solo por kilo", sinMed.res.status === 201 && qs?.totalMes === Math.round(18250 * 52 / 12), JSON.stringify(sinMed.json).slice(0, 300));
+  const htmlSin = await (await api(`/cotizacion/${qs?.id}`)).res.text();
+  ok("la propuesta dice «sin medidas»", htmlSin.includes("sin medidas") && !htmlSin.includes("0×0×0"));
 }

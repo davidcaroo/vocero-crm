@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { MessageCircle, Printer, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { formatoCop, formatoKg, type CotizacionInput, type CotizacionResultado } from "@/lib/cotizador/calcular";
+import { formatoCop, formatoKg, textoMedidas, type CotizacionInput, type CotizacionResultado } from "@/lib/cotizador/calcular";
 import { FACTOR_VOL, VIGENCIA_DIAS } from "@/lib/cotizador/tarifas-2026";
 
 /** 905 — Propuesta al cliente, lista para «Guardar como PDF» y para WhatsApp. */
@@ -169,7 +169,7 @@ export function PropuestaClient({
         <table className="w-full border-collapse">
           <thead>
             <tr className="border-b text-left text-xs uppercase tracking-wider text-text-3">
-              <th className="py-2">Caja (cm)</th>
+              <th className="py-2">Medidas</th>
               <th className="py-2 text-right">Peso físico</th>
               <th className="py-2 text-right">Peso vol.</th>
               <th className="py-2 text-right">Cobrable</th>
@@ -180,7 +180,7 @@ export function PropuestaClient({
             {r.lineas.map((l, i) => (
               <tr key={i} className="border-b">
                 <td className="py-2">
-                  {l.largo}×{l.ancho}×{l.alto}
+                  {textoMedidas(l)}
                 </td>
                 <td className="py-2 text-right">{formatoKg(l.pesoKg)}</td>
                 <td className="py-2 text-right">{formatoKg(l.pesoVolKg)}</td>

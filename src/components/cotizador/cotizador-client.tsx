@@ -181,7 +181,8 @@ export function CotizadorClient({
                       </div>
                       {l && (
                         <p className="mt-2 text-xs text-text-2">
-                          Físico {formatoKg(c.pesoKg)} · Volumétrico {formatoKg(l.pesoVolKg)} →{" "}
+                          Físico {formatoKg(c.pesoKg)} ·{" "}
+                          {l.pesoVolKg ? `Volumétrico ${formatoKg(l.pesoVolKg)}` : "Sin medidas, va por kilo"} →{" "}
                           <span className="font-semibold text-foreground">cobra {formatoKg(l.pesoCobrableKg)} c/u</span>
                         </p>
                       )}

@@ -25,10 +25,11 @@ import {
  *   $250.000, $1.200 fijos; por encima, 0,05 % del valor.
  */
 
+// Medidas en 0 = "no se conocen": el volumétrico da 0 y se cobra el kilo físico.
 export const cajaSchema = z.object({
-  largo: z.number().positive().max(500),
-  ancho: z.number().positive().max(500),
-  alto: z.number().positive().max(500),
+  largo: z.number().min(0).max(500),
+  ancho: z.number().min(0).max(500),
+  alto: z.number().min(0).max(500),
   pesoKg: z.number().positive().max(1000),
   cantidad: z.number().int().positive().max(10000),
 });
@@ -128,10 +129,15 @@ export function formatoKg(n: number): string {
   return `${n.toLocaleString("es-CO", { maximumFractionDigits: 2 })} kg`;
 }
 
+/** "40×30×30 cm", o "sin medidas" si falta alguna (se cobra por kilo físico). */
+export function textoMedidas(c: { largo: number; ancho: number; alto: number }): string {
+  return c.largo && c.ancho && c.alto ? `${c.largo}×${c.ancho}×${c.alto} cm` : "sin medidas";
+}
+
 /** Texto de la propuesta para WhatsApp (formato *negrita* de WA). */
 export function textoWhatsApp(r: CotizacionResultado, input: CotizacionInput, numero: string, nombre?: string | null): string {
   const lineas = r.lineas.map(
-    (l) => `• ${l.cantidad} caja(s) ${l.largo}×${l.ancho}×${l.alto} cm, ${formatoKg(l.pesoKg)} → cobra ${formatoKg(l.pesoCobrableKg)} c/u`
+    (l) => `• ${l.cantidad} caja(s) ${textoMedidas(l)}, ${formatoKg(l.pesoKg)} → cobra ${formatoKg(l.pesoCobrableKg)} c/u`
   );
   return [
     `*Cotización ${numero} — Logincargo*`,

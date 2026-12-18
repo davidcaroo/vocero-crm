@@ -3,6 +3,7 @@ import {
   calcularCotizacion,
   cotizacionInputSchema,
   seguroPorValor,
+  textoMedidas,
   type Caja,
   type CotizacionInput,
 } from "@/lib/cotizador/calcular";
@@ -73,6 +74,17 @@ describe("cotizador Logincargo", () => {
     const r = calcularCotizacion({ ...base, enviosSemana: 60 });
     expect(r.porSemana).toBe(r.porEnvio * 60);
     expect(r.porMes).toBe(Math.round(r.porEnvio * 60 * (52 / 12)));
+  });
+
+  it("sin medidas (en 0) cobra solo el kilo físico: 45 kg = 10.900 + 15 × 410", () => {
+    const sinMedidas: Caja = { largo: 0, ancho: 0, alto: 0, pesoKg: 45, cantidad: 1 };
+    const input = { ...base, cajas: [sinMedidas] };
+    expect(cotizacionInputSchema.safeParse(input).success).toBe(true);
+    const r = calcularCotizacion(input);
+    expect(r.lineas[0]?.pesoVolKg).toBe(0);
+    expect(r.fleteBruto).toBe(10900 + 15 * 410);
+    expect(textoMedidas(sinMedidas)).toBe("sin medidas");
+    expect(textoMedidas({ largo: 40, ancho: 30, alto: 30 })).toBe("40×30×30 cm");
   });
 
   it("exige valor declarado y rechaza descuentos y destinos fuera de lista", () => {
