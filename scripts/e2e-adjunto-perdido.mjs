@@ -87,7 +87,9 @@ async function main() {
   }
   console.log("== Preparación ==");
   let r = await api("/api/auth/sign-up/email", { method: "POST", body: JSON.stringify({ email: EMAIL, password: PASSWORD, name: "Dueña" }) });
-  if (!r.ok) r = await api("/api/auth/sign-in/email", { method: "POST", body: JSON.stringify({ email: EMAIL, password: PASSWORD }) });
+  // Siempre se vuelve a entrar: la sesión del registro nace antes que la
+  // organización, y de la sesión sale la carpeta donde quedan los archivos.
+  r = await api("/api/auth/sign-in/email", { method: "POST", body: JSON.stringify({ email: EMAIL, password: PASSWORD }) });
   ok("login", r.ok);
   r = await api("/api/settings/whatsapp", { method: "PUT", body: JSON.stringify({ wabaId: "WABA-ADJ", phoneNumberId: PN, token: "tok-adj" }) });
   ok("WhatsApp conectado (wa-mock)", r.ok);

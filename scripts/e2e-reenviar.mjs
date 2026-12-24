@@ -30,7 +30,8 @@ const api = (p, init = {}) => ctx.request.fetch(`${BASE}${p}`, { ...init, header
 
 try {
   console.log("== Preparación ==");
-  let r = await api("/api/auth/sign-in/email", { method: "POST", data: { email: EMAIL, password: PASSWORD } });
+  let r = await api("/api/auth/sign-up/email", { method: "POST", data: { name: "Operador", email: EMAIL, password: PASSWORD } });
+  if (!r.ok()) r = await api("/api/auth/sign-in/email", { method: "POST", data: { email: EMAIL, password: PASSWORD } });
   ok("login", r.ok());
   await api("/api/settings/whatsapp", { method: "PUT", data: { wabaId: "WABA-REENVIO", phoneNumberId: PN, token: "tok-reenvio" } });
   const A = `Origen ${S}`;
@@ -72,9 +73,12 @@ try {
   const enviar = dialogo.getByRole("button", { name: /^Reenviar a / });
   ok("el botón dice a quién", (await enviar.innerText()).includes(B), await enviar.innerText());
   await enviar.click();
-  await espera(3000);
   await page.screenshot({ path: ".tmp/e2e-reenviar.png" });
-  const msgsB = (await (await api(`/api/conversations/${b.id}/messages`)).json()).messages ?? [];
+  let msgsB = [];
+  for (let i = 0; i < 40 && !msgsB.some((m) => m.direction === "out"); i++) {
+    await espera(500);
+    msgsB = (await (await api(`/api/conversations/${b.id}/messages`)).json()).messages ?? [];
+  }
   ok("el texto llegó a la otra conversación", msgsB.some((m) => m.direction === "out" && m.text === `tarifa a Turbaco ${S}`), JSON.stringify(msgsB.map((m) => m.text)));
   ok("aparece el aviso de que salió", (await page.getByRole("status").innerText().catch(() => "")).length > 0);
 

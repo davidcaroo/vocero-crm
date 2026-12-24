@@ -104,8 +104,9 @@ const page = await ctx.newPage();
 await page.goto(`${BASE}/inbox`, { waitUntil: "domcontentloaded" });
 await page.getByText(NAME).first().waitFor({ timeout: 20000 });
 await page.getByText(NAME).first().click();
-await page.getByText("mensaje que Meta va a rechazar").waitFor({ timeout: 15000 });
-await page.waitForTimeout(800);
+// El texto del mensaje también sale en la lista: hay que esperar el aviso del
+// hilo, que carga después.
+await page.getByText("No se entregó").first().waitFor({ timeout: 30000 }).catch(() => {});
 
 const thread = await page.locator("main, body").first().innerText();
 ok("el hilo dice 'No se entregó'", thread.includes("No se entregó"), "");

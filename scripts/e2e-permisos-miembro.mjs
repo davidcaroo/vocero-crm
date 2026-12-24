@@ -39,6 +39,8 @@ const dueno = cliente(ctxDueno);
 const miembro = cliente(ctxMiembro);
 const abrir = async (ctx, ruta) => {
   const page = await ctx.newPage();
+  // En `next dev` la primera visita a una página incluye compilarla.
+  page.setDefaultTimeout(90000);
   // No `networkidle`: el SSE deja siempre una conexión abierta.
   await page.goto(`${BASE}${ruta}`, { waitUntil: "load" });
   await page.locator("header h2:visible").first().waitFor();
