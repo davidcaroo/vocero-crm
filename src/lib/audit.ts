@@ -88,6 +88,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "agenda.configurada": "Configuró la agenda",
   "equipo.miembro_agregado": "Agregó a alguien al equipo",
   "equipo.miembro_quitado": "Quitó a alguien del equipo",
+  "equipo.rol_cambiado": "Cambió el rol de alguien del equipo",
   "sesion.iniciada": "Inició sesión",
   "sesion.fallida": "Intento de sesión fallido",
   "auditoria.activada": "Activó la auditoría",

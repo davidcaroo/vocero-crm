@@ -40,6 +40,7 @@ const RULES: Rule[] = [
   { re: /^\/api\/agent\/profile$/, method: "PUT", action: "agente.configurado", entity: "settings" },
   { re: /^\/api\/calendar\/settings$/, method: "PUT", action: "agenda.configurada", entity: "settings" },
   { re: /^\/api\/settings\/team$/, method: "POST", action: "equipo.miembro_agregado", entity: "settings" },
+  { re: /^\/api\/settings\/team\/([^/]+)$/, method: "PATCH", action: "equipo.rol_cambiado", entity: "settings" },
   { re: /^\/api\/settings\/team$/, method: "DELETE", action: "equipo.miembro_quitado", entity: "settings" },
 ];
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { apiError, parseBody, withAuth } from "@/lib/api";
+import { withConfigAuth } from "@/lib/api-config";
 import { graphRequest, MetaApiError } from "@/lib/meta/client";
 import {
   getMessengerCredentialsByOrg,
@@ -44,7 +45,7 @@ const putSchema = z.object({
  * de WhatsApp: un token que no sirve no llega a la base. Solo el propietario
  * de la organización puede hacerlo.
  */
-export const PUT = withAuth(async (session, req: Request) => {
+export const PUT = withConfigAuth(async (session, req: Request) => {
   if (!isChannelEnabled("messenger")) return channelDisabledResponse();
   if (session.role !== "owner") {
     return apiError(403, "forbidden", "Solo el propietario puede conectar la página");

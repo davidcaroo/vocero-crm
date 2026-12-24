@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -54,7 +54,18 @@ const TIPO_LABELS: Record<Hallazgo["tipo"], string> = {
   tono: "Tono",
 };
 
-export function LabClient() {
+/** Correr gasta saldo de IA y aplicar escribe en el conocimiento: solo quien configura. */
+const PuedeConfigurar = createContext(false);
+
+export function LabClient({ puedeConfigurar }: { puedeConfigurar: boolean }) {
+  return (
+    <PuedeConfigurar.Provider value={puedeConfigurar}>
+      <LabContent />
+    </PuedeConfigurar.Provider>
+  );
+}
+
+function LabContent() {
   const [runs, setRuns] = useState<Run[]>([]);
   const [aiConfigured, setAiConfigured] = useState(true);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
@@ -195,6 +206,7 @@ function Header({
   onLaunch: () => void;
   disabled: boolean;
 }) {
+  const puedeConfigurar = useContext(PuedeConfigurar);
   return (
     <header className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 sm:px-6 sm:py-4">
       <div>
@@ -205,10 +217,12 @@ function Header({
           Sandbox interno — no envía mensajes reales
         </p>
       </div>
-      <Button onClick={onLaunch} disabled={disabled || running || launching}>
-        <Play className="h-4 w-4" />
-        {running ? "Corrida en curso…" : "Correr evaluación"}
-      </Button>
+      {puedeConfigurar && (
+        <Button onClick={onLaunch} disabled={disabled || running || launching}>
+          <Play className="h-4 w-4" />
+          {running ? "Corrida en curso…" : "Correr evaluación"}
+        </Button>
+      )}
     </header>
   );
 }
@@ -405,6 +419,7 @@ function HallazgoCard({
   index: number;
   onApplied: () => void;
 }) {
+  const puedeConfigurar = useContext(PuedeConfigurar);
   const [editing, setEditing] = useState(false);
   const [pregunta, setPregunta] = useState(hallazgo.sugerencia?.pregunta ?? "");
   const [respuesta, setRespuesta] = useState(hallazgo.sugerencia?.respuesta ?? "");
@@ -430,7 +445,7 @@ function HallazgoCard({
     <div className="rounded-md border border-warning-soft bg-warning-tint p-3">
       <div className="flex items-center justify-between">
         <Badge variant="warning">{TIPO_LABELS[hallazgo.tipo]}</Badge>
-        {hallazgo.sugerencia && !applied && !editing && (
+        {puedeConfigurar && hallazgo.sugerencia && !applied && !editing && (
           <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
             Agregar al conocimiento
           </Button>

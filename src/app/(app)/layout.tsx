@@ -1,10 +1,11 @@
 import { redirect } from "next/navigation";
 import { cookies, headers } from "next/headers";
-import { getAuth } from "@/lib/auth";
+import { leerSesion } from "@/lib/auth/leer-sesion";
 import { getSessionOrNull } from "@/lib/auth/session";
 import { normalizeThemePreference, THEME_COOKIE } from "@/lib/theme";
 import { getBranding } from "@/server/branding";
 import { AppShell } from "@/components/app-shell";
+import { SessionKeepalive } from "@/components/session-keepalive";
 import { resolveCommit } from "@/lib/version";
 import { agendaEnabled } from "@/server/agenda/flag";
 import { cotizadorEnabled } from "@/server/cotizador/flag";
@@ -15,9 +16,7 @@ export default async function AppLayout({
   const session = await getSessionOrNull();
   if (!session) redirect("/login");
   const branding = await getBranding(session.organizationId);
-  const authSession = await getAuth().api.getSession({
-    headers: await headers(),
-  });
+  const authSession = await leerSesion(await headers());
   const theme = normalizeThemePreference(
     (await cookies()).get(THEME_COOKIE)?.value
   );
@@ -38,6 +37,8 @@ export default async function AppLayout({
       agenda={agendaEnabled()}
       cotizador={cotizadorEnabled()}
     >
+      {/* 073 — La sesión la renueva el navegador: ver `leerSesion`. */}
+      <SessionKeepalive />
       {children}
     </AppShell>
   );
