@@ -375,7 +375,7 @@ const pomoEnSuSitio = (m) =>
   m.izq >= 0 && m.der >= 0 && m.arriba >= 0 && m.abajo >= 0 &&
   (m.on ? m.der <= 3 : m.izq <= 3);
 
-async function probarInterruptor(page, nombre) {
+async function probarInterruptor(page, nombre, trasElClic = null) {
   const sw = page.locator(`[role="switch"][aria-label="${nombre}"]`);
   await sw.waitFor({ timeout: 20000 });
   const revisar = async (cuando) => {
@@ -397,6 +397,7 @@ async function probarInterruptor(page, nombre) {
     return;
   }
   await sw.click();
+  if (trasElClic) await trasElClic();
   ok(
     `«${nombre}»: un clic lo cambia`,
     await until(async () => (await medirInterruptor(page, nombre))?.on === !inicial, 15000)
@@ -419,7 +420,10 @@ await req.patch(`${BASE}/api/conversations/${convResp?.id}`, {
 });
 await desk.goto(`${BASE}/inbox`);
 await desk.getByText(NAME).first().click();
-await probarInterruptor(desk, "IA en esta conversación");
+// 076: apagar la IA pregunta por cuánto tiempo.
+await probarInterruptor(desk, "IA en esta conversación", () =>
+  desk.getByRole("group", { name: "Pausar la IA" }).getByRole("button", { name: "Indefinida" }).click()
+);
 
 await desk.goto(`${BASE}/agent`, { waitUntil: "domcontentloaded" });
 await probarInterruptor(desk, "Agente encendido");

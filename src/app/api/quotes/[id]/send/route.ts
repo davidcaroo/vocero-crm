@@ -3,6 +3,7 @@ import { apiError, parseBody, withAuth } from "@/lib/api";
 import { textoWhatsApp, type CotizacionInput, type CotizacionResultado } from "@/lib/cotizador/calcular";
 import { cotizadorEnabled } from "@/server/cotizador/flag";
 import { obtenerCotizacion } from "@/server/cotizador/store";
+import { pausarIaTrasEnvioDeLaBandeja } from "@/server/inbox/pausa-manual";
 import { SendError, sendText } from "@/server/inbox/send";
 
 export const dynamic = "force-dynamic";
@@ -40,6 +41,8 @@ export const POST = withAuth(async (session, req: Request, ctx: Params) => {
   try {
     // prepareSend valida que la conversación sea de esta organización.
     const messageId = await sendText({ conversationId: body.data.conversationId, organizationId: session.organizationId, text });
+    // 068: la manda una persona: la IA se hace a un lado.
+    await pausarIaTrasEnvioDeLaBandeja(session.organizationId, body.data.conversationId);
     return Response.json({ messageId });
   } catch (err) {
     if (err instanceof SendError) return apiError(SEND_ERROR_STATUS[err.code], err.code, err.message);

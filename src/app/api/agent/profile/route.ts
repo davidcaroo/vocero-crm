@@ -4,6 +4,7 @@ import { withConfigAuth } from "@/lib/api-config";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { isAiConfigured } from "@/lib/env";
+import { HORAS_REACTIVACION_MAX } from "@/server/inbox/reactivacion";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,8 @@ export const GET = withAuth(async (session) => {
       instructions: p.instructions,
       escalationRules: p.escalationRules,
       greeting: p.greeting,
+      // 076 — Tras cuántas horas sin que el equipo escriba vuelve la IA sola.
+      reactivateAfterHours: p.reactivateAfterHours,
     },
     aiConfigured: isAiConfigured(),
   });
@@ -36,6 +39,14 @@ const putSchema = z.object({
   instructions: z.string().max(8000).nullable().optional(),
   escalationRules: z.string().max(4000).nullable().optional(),
   greeting: z.string().max(1000).nullable().optional(),
+  /** 076 — Horas sin que el equipo escriba para que la IA vuelva; null = nunca. */
+  reactivateAfterHours: z
+    .number({ message: "Las horas deben ser un número entero" })
+    .int("Las horas deben ser un número entero")
+    .min(1, "Las horas deben ser al menos 1 (o vacío para nunca)")
+    .max(HORAS_REACTIVACION_MAX, `Las horas no pueden pasar de ${HORAS_REACTIVACION_MAX} (30 días)`)
+    .nullable()
+    .optional(),
 });
 
 export const PUT = withConfigAuth(async (session, req: Request) => {

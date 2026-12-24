@@ -7,6 +7,7 @@ import { findContactByIdentity } from "@/server/inbox/identity";
 import { isWindowOpen, windowRemainingMs } from "@/server/inbox/window";
 import { citasParaContexto } from "@/server/agenda/context";
 import { siguientesDelLead } from "@/server/bot/stage";
+import { atencionHumanaPara } from "@/server/bot/atencion-humana";
 
 export const dynamic = "force-dynamic";
 
@@ -90,7 +91,7 @@ export async function GET(req: Request) {
     return apiError(404, "not_found", "Conversación no encontrada");
   }
 
-  const [leadRows, booking] = await Promise.all([
+  const [leadRows, booking, humanAttention] = await Promise.all([
     db
       .select({ lead: schema.lead, stage: schema.pipelineStage })
       .from(schema.lead)
@@ -106,6 +107,7 @@ export async function GET(req: Request) {
       )
       .limit(1),
     citasParaContexto(organizationId, contact.id),
+    atencionHumanaPara(organizationId, conversation),
   ]);
 
   return Response.json({
@@ -146,5 +148,7 @@ export async function GET(req: Request) {
      * y uno que no lo lee no cambia. Aditivo.
      */
     ...(booking ? { booking } : {}),
+    /** 076 — Lo que dijo el equipo mientras la IA estuvo en pausa. Aditivo. */
+    ...(humanAttention ? { humanAttention } : {}),
   });
 }

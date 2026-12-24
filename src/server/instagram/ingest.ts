@@ -2,6 +2,7 @@ import { and, eq, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { publish } from "@/server/events/bus";
+import { pausarIaPorRespuestaManual } from "@/server/inbox/pausa-manual";
 import { recordAudit } from "@/server/audit/record";
 import {
   getOrCreateContactByIdentity,
@@ -394,33 +395,19 @@ async function ingestIgManualEcho(input: {
     .set({ lastMessageAt: waTimestamp, updatedAt: new Date() })
     .where(eq(schema.conversation.id, conversation.id));
 
-  const paused = await db
-    .update(schema.conversation)
-    .set({
-      aiEnabled: false,
-      handoffAt: new Date(),
-      handoffReason: "manual_reply",
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(schema.conversation.id, conversation.id),
-        sql`${schema.conversation.handoffAt} is null`
-      )
-    )
-    .returning();
-  if (paused[0]) {
-    console.log(
-      `[ig] respuesta manual del dueño en ${conversation.id} — IA pausada (manual_reply)`
-    );
-  }
+  // 068/076: la misma pausa que WhatsApp y la Bandeja.
+  const pausada = await pausarIaPorRespuestaManual(
+    input.organizationId,
+    conversation.id,
+    waTimestamp
+  );
   await recordAudit({
     organizationId: input.organizationId,
     action: "mensaje.enviado",
     entityType: "conversation",
     entityId: conversation.id,
     after: { canal: "instagram", texto: inserted[0].text },
-    reason: paused[0] ? "IA pausada por respuesta manual" : null,
+    reason: pausada ? "IA pausada por respuesta manual" : null,
     actor: { type: "whatsapp_app", label: "Instagram (app del negocio)" },
     origin: "webhook",
   });

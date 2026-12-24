@@ -10,6 +10,7 @@ import { ChevronLeft, PanelRight, Phone } from "lucide-react";
 import { CallBar, useWaCall } from "./wa-call";
 import { cn, formatPhone } from "@/lib/utils";
 import { ContactAvatar } from "@/components/avatar";
+import type { NotaDto } from "@/lib/notas";
 import type {
   ConversationDto,
   MessageDto,
@@ -66,6 +67,8 @@ export function InboxClient({
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<MessageDto[]>([]);
+  // 050 — Las notas internas de la conversación abierta.
+  const [notas, setNotas] = useState<NotaDto[]>([]);
   const [pending, setPending] = useState<PendingOut[]>([]);
   // 039: el mensaje al que se está respondiendo citando.
   const [replyTo, setReplyTo] = useState<MessageDto | null>(null);
@@ -120,6 +123,13 @@ export function InboxClient({
     if (selectedIdRef.current === conversationId) setMessages(data.messages);
   }, []);
 
+  const refetchNotas = useCallback(async (conversationId: string) => {
+    const res = await fetch(`/api/conversations/${conversationId}/notes`).catch(() => null);
+    if (!res?.ok) return;
+    const data = (await res.json()) as { notas: NotaDto[] };
+    if (selectedIdRef.current === conversationId) setNotas(data.notas);
+  }, []);
+
   useEffect(() => {
     void refetchConversations();
   }, [refetchConversations]);
@@ -128,15 +138,17 @@ export function InboxClient({
     (id: string) => {
       setSelectedId(id);
       setMessages([]);
+      setNotas([]);
       setReplyTo(null);
       void refetchMessages(id);
+      void refetchNotas(id);
       void fetch(`/api/conversations/${id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ markRead: true }),
       });
     },
-    [refetchMessages]
+    [refetchMessages, refetchNotas]
   );
 
   // Enlace directo desde Contactos/Pipeline: /inbox?contact=<id>
@@ -170,6 +182,15 @@ export function InboxClient({
   }, [select]);
 
   useEvents({
+    // 050 — Se relee la lista: `puedeBorrar` depende de quién mira.
+    onNoteNew: ({ conversationId }) => {
+      if (selectedIdRef.current === conversationId) void refetchNotas(conversationId);
+    },
+    onNoteDeleted: ({ conversationId, noteId }) => {
+      if (selectedIdRef.current === conversationId) {
+        setNotas((prev) => prev.filter((n) => n.id !== noteId));
+      }
+    },
     onMessageNew: ({ conversationId, message }) => {
       if (selectedIdRef.current === conversationId) {
         const m = message as MessageDto;
@@ -330,7 +351,11 @@ export function InboxClient({
   );
 
   const patchConversation = useCallback(
-    async (patch: { aiEnabled?: boolean; reactivate?: boolean }) => {
+    async (patch: {
+      aiEnabled?: boolean;
+      reactivate?: boolean;
+      pauseFor?: "1h" | "manana" | "indefinida";
+    }) => {
       if (!selectedIdRef.current) return;
       await fetch(`/api/conversations/${selectedIdRef.current}`, {
         method: "PATCH",
@@ -431,6 +456,14 @@ export function InboxClient({
             </header>
             <MessageThread
               messages={thread}
+              notas={notas}
+              onBorrarNota={async (n) => {
+                if (!window.confirm("¿Borrar esta nota interna?")) return;
+                const res = await fetch(`/api/conversations/${n.conversationId}/notes/${n.id}`, {
+                  method: "DELETE",
+                }).catch(() => null);
+                if (res?.ok) setNotas((prev) => prev.filter((x) => x.id !== n.id));
+              }}
               conversations={conversations ?? []}
               onForwarded={() => void refetchJunta()}
               contactName={selected.contact.name}
@@ -452,6 +485,23 @@ export function InboxClient({
                 if (selectedIdRef.current)
                   void refetchMessages(selectedIdRef.current);
                 void refetchConversations();
+              }}
+              onNota={async (texto) => {
+                const id = selected.id;
+                const res = await fetch(`/api/conversations/${id}/notes`, {
+                  method: "POST",
+                  headers: { "content-type": "application/json" },
+                  body: JSON.stringify({ texto }),
+                }).catch(() => null);
+                if (!res?.ok) {
+                  const d = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
+                  return d?.error?.message ?? "No se pudo guardar la nota. Revisa la conexión.";
+                }
+                const { nota } = (await res.json()) as { nota: NotaDto };
+                if (selectedIdRef.current === id) {
+                  setNotas((prev) => (prev.some((n) => n.id === nota.id) ? prev : [...prev, nota]));
+                }
+                return null;
               }}
             />
           </>
@@ -488,7 +538,12 @@ export function InboxClient({
       >
         {selected && (
           <div className="h-full w-[320px] max-xl:w-[min(320px,88vw)]">
+            {/* 068: `key` por conversación. Sin ella, el estado local (notas,
+                borrador de la ficha, confirmación de borrado) sobrevivía al
+                cambio de chat, y guardar en ese instante escribía las notas
+                del contacto anterior en el nuevo. */}
             <ContactPanel
+              key={selected.id}
               conversation={selected}
               refreshKey={detailRev}
               onPatchConversation={patchConversation}

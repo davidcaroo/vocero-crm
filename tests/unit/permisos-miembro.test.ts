@@ -21,6 +21,7 @@ const OTRA_PUERTA = ["auth/", "bot/", "dev/", "webhooks/"];
 
 /** Comprueban un rol más estricto por dentro: el texto que lo prueba. */
 const CHEQUEO_INTERNO: Record<string, string> = {
+  "conversations/[id]/notes/[noteId] DELETE": "canConfigure(session.role)",
   "pipeline/reclasificar POST": 'session.role !== "owner"',
   "quotes/[id] DELETE": "puedeBorrarCotizacion(session.role)",
   "settings/branding PUT": 'session.role !== "owner"',
@@ -46,6 +47,7 @@ const TODO_EL_EQUIPO = [
   "conversations/[id]/messages/forward POST",
   "conversations/[id]/messages/media POST",
   "conversations/[id]/messages/template POST",
+  "conversations/[id]/notes POST",
   "pipeline/leads/[id] PATCH",
   "quick-replies POST",
   "quick-replies/[id] DELETE",

@@ -54,6 +54,7 @@ export async function POST(req: Request) {
       aiEnabled: true,
       handoffAt: null,
       handoffReason: null,
+      aiPausedUntil: null,
       updatedAt: new Date(),
     })
     .where(eq(schema.conversation.id, conv.id));

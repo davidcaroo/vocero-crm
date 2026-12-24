@@ -368,7 +368,8 @@ export const conversation = pgTable(
     aiEnabled: boolean("ai_enabled").notNull().default(true),
     handoffAt: timestamp("handoff_at"),
     handoffReason: text("handoff_reason", {
-      // 008: manual_reply = el dueño respondió desde la app del teléfono.
+      // 008: manual_reply = una persona del negocio respondió (068: desde el
+      // teléfono o desde la Bandeja).
       // hostilidad = el lead se puso agresivo y el agente se retiró.
       enum: [
         "cliente",
@@ -382,6 +383,21 @@ export const conversation = pgTable(
     lastInboundAt: timestamp("last_inbound_at"),
     lastMessageAt: timestamp("last_message_at"),
     unreadCount: integer("unread_count").notNull().default(0),
+    /**
+     * 076 — Fin de una pausa manual de la IA con duración («1 hora», «hasta
+     * mañana»). NULL con la IA apagada = pausa indefinida. Al vencer no pasa
+     * nada solo: la IA vuelve cuando el cliente escribe (`reactivacion.ts`).
+     */
+    aiPausedUntil: timestamp("ai_paused_until"),
+    /**
+     * 076 — La última vez que una PERSONA del equipo le escribió al cliente,
+     * por cualquier camino: la Bandeja (texto, adjunto, plantilla, reenvío,
+     * también por la API v1) o el eco del teléfono en coexistencia. Lo
+     * automático (la IA, los recordatorios, lo que registra una integración)
+     * no cuenta. Es lo que mide «el equipo lleva N horas sin escribir»: el
+     * origen del mensaje no basta, porque un recordatorio sale como operador.
+     */
+    lastTeamOutAt: timestamp("last_team_out_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
@@ -629,6 +645,13 @@ export const agentProfile = pgTable(
     instructions: text("instructions"),
     escalationRules: text("escalation_rules"),
     greeting: text("greeting"),
+    /**
+     * 076 — Tras cuántas horas sin que el equipo escriba la IA vuelve sola a
+     * una conversación en pausa, cuando el cliente escribe. NULL = nunca.
+     * Sin default en la base a propósito: la instalación que actualiza queda
+     * en «nunca»; un perfil nuevo nace con 24 (`HORAS_REACTIVACION_NUEVAS`).
+     */
+    reactivateAfterHours: integer("reactivate_after_hours"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
@@ -1288,5 +1311,39 @@ export const quote = pgTable(
   (t) => [
     uniqueIndex("quote_org_numero_uq").on(t.organizationId, t.numero),
     index("quote_org_contact_idx").on(t.organizationId, t.contactId, t.createdAt),
+  ]
+);
+
+/* ============================================================
+ * 050 — Notas internas en el hilo
+ * ============================================================ */
+
+/**
+ * Lo que el equipo se anota dentro de una conversación y el cliente nunca ve.
+ *
+ * Tabla propia A PROPÓSITO, no un tipo de `message`: el envío a Meta, el
+ * despacho al cerebro, «sin responder», la ventana y las métricas leen
+ * `message`, y así ninguno puede tocar una nota por descuido. Una prueba
+ * vigila que esas rutas no la mencionen.
+ */
+export const conversationNote = pgTable(
+  "conversation_note",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => conversation.id, { onDelete: "cascade" }),
+    /** Si se borra la cuenta, la nota queda («Alguien del equipo»). */
+    authorUserId: text("author_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    texto: text("texto").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("conversation_note_conv_idx").on(t.organizationId, t.conversationId, t.createdAt),
   ]
 );

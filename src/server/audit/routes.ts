@@ -19,6 +19,8 @@ const RULES: Rule[] = [
   { re: /^\/api\/conversations\/([^/]+)\/messages\/media$/, method: "POST", action: "mensaje.adjunto_enviado", entity: "conversation" },
   { re: /^\/api\/conversations\/([^/]+)\/messages\/template$/, method: "POST", action: "plantilla.enviada", entity: "conversation" },
   { re: /^\/api\/conversations\/([^/]+)\/messages\/forward$/, method: "POST", action: "mensaje.reenviado", entity: "conversation" },
+  { re: /^\/api\/conversations\/([^/]+)\/notes$/, method: "POST", action: "nota.creada", entity: "conversation" },
+  { re: /^\/api\/conversations\/([^/]+)\/notes\/[^/]+$/, method: "DELETE", action: "nota.borrada", entity: "conversation" },
   { re: /^\/api\/contacts$/, method: "POST", action: "contacto.creado", entity: "contact" },
   { re: /^\/api\/contacts\/import$/, method: "POST", action: "contactos.importados", entity: "contact" },
   { re: /^\/api\/contacts\/([^/]+)$/, method: "PATCH", action: "contacto.editado", entity: "contact" },

@@ -60,6 +60,8 @@ import {
   versionTitle,
   type ResolvedCommit,
 } from "@/lib/version";
+import { RESPALDO_MS } from "@/lib/esperando";
+import { publicarParaEsperando } from "@/components/esperando/estado";
 
 type NavItem = {
   href: string;
@@ -153,6 +155,9 @@ export function AppNav({
   const contar = useCallback((lista: ConversacionDeLista[]) => {
     setUnread(lista.reduce((a, c) => a + c.unreadCount, 0));
     setChats(lista.filter((c) => c.unreadCount > 0).length);
+    // 077 — El cintillo y el aviso de «Esperando» cuentan sobre esta misma
+    // lista: la de la Bandeja si está abierta, o la que pide el menú.
+    publicarParaEsperando(lista);
   }, []);
   // 064: fuera de la Bandeja el menú pide su lista, juntando las ráfagas;
   // con la Bandeja abierta toma la que ella publica.
@@ -179,6 +184,16 @@ export function AppNav({
       quitarDesmontar();
     };
   }, [contar, refetchUnread]);
+
+  // 077 — Respaldo de baja frecuencia, por si se perdió un evento del tiempo
+  // real fuera de la Bandeja (ella relee la suya al reconectar). Solo con la
+  // página al frente: una pestaña olvidada no consulta nada.
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible" && !bandejaMontada()) void refetchUnread();
+    }, RESPALDO_MS);
+    return () => clearInterval(t);
+  }, [refetchUnread]);
 
   // Avisos de mensaje nuevo (de upstream 045/056): sonido, contador en la
   // pestaña y aviso del sistema cuando el operador no está mirando Vocero.
@@ -215,6 +230,7 @@ export function AppNav({
     onConversationUpdated: () => {
       if (!bandejaMontada()) void refetchUnread();
     },
+    // 077: tras un corte, lo que pasó mientras tanto cambia quién espera.
     onReconnect: () => {
       if (!bandejaMontada()) void refetchUnread();
     },

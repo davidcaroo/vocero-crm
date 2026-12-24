@@ -36,6 +36,8 @@ externas: el trabajo en segundo plano (agente, Laboratorio) es in-process.
 | Los canales opcionales (Instagram, Messenger; ADR-001) | `src/lib/channels.ts` (catálogo) · `src/server/channels/` (capacidades y bandera `CHANNELS`) · `src/server/instagram/` · `src/server/messenger/` · `src/server/zernio/` (transporte y firma de la API unificada, compartido) |
 | Campos/tablas | `src/lib/db/schema.ts` → `pnpm db:generate` → migración nueva en `drizzle/` |
 | La ingesta/envío de mensajes | `src/server/inbox/` (ingest idempotente, send con guard de sandbox, ventana 24h) |
+| Cuándo se calla la IA y cuándo vuelve; quién espera a una persona | `src/server/inbox/` → `pausa-manual.ts` (068: contestar pausa) · `reactivacion.ts` (076: vuelve sola) · `esperando.ts` (077: la regla) + `src/components/esperando/`. Lo que dijo el equipo le llega al cerebro externo por `src/server/bot/atencion-humana.ts` |
+| Las notas internas del equipo en una conversación | `src/server/notas.ts` (050; nunca llegan al cliente ni a la IA) |
 | Cómo se identifica a un contacto | `src/server/inbox/identity.ts` (teléfono normalizado o `bsuid:<id>`) |
 | Conectar TU propio bot en vez del agente | `src/app/api/bot/*` + `src/server/bot/auth.ts` (X-API-Key) · quién responde (agente incluido, cerebro externo, doble respuesta): `src/server/bot/status.ts` + `GET /api/agent/brain-status` |
 | La agenda (horarios, huecos, citas) | `src/server/agenda/` — detrás de la bandera `AGENDA` (`flag.ts`) |

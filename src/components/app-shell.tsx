@@ -9,6 +9,8 @@ import type { ResolvedCommit } from "@/lib/version";
 import { AppNav } from "@/components/app-nav";
 import { BrandLogo } from "@/components/brand-mark";
 import { BandaSinConexion } from "@/components/banda-sin-conexion";
+import { AvisoEsperando } from "@/components/esperando/aviso-esperando";
+import type { AvisoEsperandoDto } from "@/lib/esperando";
 
 /**
  * Cascarón de la app en dos modos:
@@ -30,6 +32,7 @@ export function AppShell({
   commit,
   agenda = false,
   cotizador = false,
+  esperando = null,
   children,
 }: {
   branding: Branding;
@@ -42,6 +45,11 @@ export function AppShell({
   agenda?: boolean;
   /** 905 — ¿esta instancia tiene cotizador? Lo decide el servidor. */
   cotizador?: boolean;
+  /**
+   * 077 — Quién mira y qué eligió ver de «Esperando» (cintillo, aviso,
+   * sonido). Con null no se pinta ni el cintillo ni el aviso.
+   */
+  esperando?: ({ userId: string } & AvisoEsperandoDto) | null;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -100,6 +108,13 @@ export function AppShell({
           <BrandLogo branding={branding} className="min-w-0" />
         </header>
 
+        {/* 077 — Clientes que esperan a una persona, desde cualquier pantalla. */}
+        {esperando && (
+          <AvisoEsperando
+            userId={esperando.userId}
+            inicial={{ modo: esperando.modo, sonido: esperando.sonido }}
+          />
+        )}
         <BandaSinConexion />
         <main className="min-h-0 min-w-0 flex-1 overflow-hidden">{children}</main>
       </div>

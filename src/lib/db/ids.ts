@@ -39,6 +39,8 @@ const prefixes = {
   waCall: "call",
   // 905 — cotizador
   quote: "qt",
+  // 050 — notas internas del hilo
+  conversationNote: "nota",
 } as const;
 
 export type IdKind = keyof typeof prefixes;

@@ -27,6 +27,8 @@ import {
 import { registrarAnuncioDeOrigen } from "@/server/attribution/store";
 import { onLeadActivity } from "@/server/inbox/lead-activity";
 import { maybeRunAgentTurn } from "@/server/ai/trigger";
+import { pausarIaPorRespuestaManual } from "@/server/inbox/pausa-manual";
+import { devolverALaIaSiToca } from "@/server/inbox/reactivacion";
 import {
   aCitaDto,
   citaDelWebhook,
@@ -482,26 +484,9 @@ async function ingestManualEcho(
     .where(eq(schema.conversation.id, conversation.id));
 
   // Pausa automática de la IA, idempotente y atómica (solo si no hay handoff).
-  const paused = await db
-    .update(schema.conversation)
-    .set({
-      aiEnabled: false,
-      handoffAt: new Date(),
-      handoffReason: "manual_reply",
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(schema.conversation.id, conversation.id),
-        sql`${schema.conversation.handoffAt} is null`
-      )
-    )
-    .returning();
-  if (paused[0]) {
-    console.log(
-      `[webhook] respuesta manual del dueño en ${conversation.id} — IA pausada (manual_reply)`
-    );
-  }
+  // 068: la misma que usa la Bandeja (`pausa-manual.ts`). 076: anota la hora en
+  // que escribió la persona, la de Meta.
+  const pausada = await pausarIaPorRespuestaManual(organizationId, conversation.id, waTimestamp);
   // 900: lo escrito desde la app del teléfono. El número es compartido: no se
   // sabe qué persona fue, y la bitácora lo dice así.
   await recordAudit({
@@ -510,7 +495,7 @@ async function ingestManualEcho(
     entityType: "conversation",
     entityId: conversation.id,
     after: { tipo: echo.type, texto: message.text },
-    reason: paused[0] ? "IA pausada por respuesta manual" : null,
+    reason: pausada ? "IA pausada por respuesta manual" : null,
     actor: { type: "whatsapp_app" },
     origin: "webhook",
   });
@@ -637,6 +622,19 @@ export async function ingestInboundMessage(input: {
     type: "conversation.updated",
     data: { conversation: { id: conversation.id } },
   });
+
+  // 076: una pausa vencida, o un traspaso que el equipo dejó de atender, se
+  // levanta con este mensaje del cliente, que es el que abre la ventana. Antes
+  // del turno del agente, que lee la conversación ya sin pausa.
+  if (!conversation.aiEnabled || conversation.handoffAt) {
+    const vuelta = await devolverALaIaSiToca(organizationId, conversation.id);
+    if (vuelta) {
+      publish(organizationId, {
+        type: "conversation.updated",
+        data: { conversation: { id: conversation.id } },
+      });
+    }
+  }
 
   await maybeRunAgentTurn(conversation.id);
 }

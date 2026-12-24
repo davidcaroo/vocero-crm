@@ -32,8 +32,27 @@ const HANDOFF_LABELS: Record<string, string> = {
   modelo: "El agente decidió escalar",
   error: "Error del proveedor de IA",
   ventana: "Ventana de 24h cerrada",
-  manual_reply: "Respondiste desde el teléfono — IA en pausa",
+  manual_reply: "Respondió una persona del equipo — IA en pausa",
 };
+
+type DuracionPausa = "1h" | "manana" | "indefinida";
+
+/** 076 — Las tres duraciones de la pausa manual. */
+const OPCIONES_PAUSA: { valor: DuracionPausa; etiqueta: string }[] = [
+  { valor: "1h", etiqueta: "1 hora" },
+  { valor: "manana", etiqueta: "Hasta mañana" },
+  { valor: "indefinida", etiqueta: "Indefinida" },
+];
+
+/** «En pausa hasta las 15:30», «… hasta mañana, 09:00» o «En pausa». */
+function textoPausaHasta(iso: string | null): string {
+  if (!iso) return "En pausa";
+  const fin = new Date(iso);
+  if (fin.getTime() <= Date.now()) return "En pausa · vuelve cuando el cliente escriba";
+  const hora = fin.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", hour12: false });
+  const mismoDia = fin.toDateString() === new Date().toDateString();
+  return mismoDia ? `En pausa hasta las ${hora}` : `En pausa hasta mañana, ${hora}`;
+}
 
 export function ContactPanel({
   conversation,
@@ -47,9 +66,13 @@ export function ContactPanel({
   onPatchConversation: (patch: {
     aiEnabled?: boolean;
     reactivate?: boolean;
+    /** 076 — Cuánto dura la pausa al apagar la IA. */
+    pauseFor?: DuracionPausa;
   }) => Promise<void>;
   onClose: () => void;
 }) {
+  // 076 — Al apagar la IA se pregunta por cuánto tiempo.
+  const [eligiendoPausa, setEligiendoPausa] = useState(false);
   const [notes, setNotes] = useState("");
   const [ficha, setFicha] = useState<FichaDto>({});
   const [notesLoaded, setNotesLoaded] = useState(false);
@@ -253,7 +276,7 @@ export function ContactPanel({
                   {conversation.handoffAt
                     ? "En pausa · atención humana"
                     : !conversation.aiEnabled
-                      ? "En pausa"
+                      ? textoPausaHasta(conversation.aiPausedUntil)
                       : agentReady || externalActive
                         ? "Respondiendo"
                         : "Activada"}
@@ -264,12 +287,54 @@ export function ContactPanel({
                 checked={aiActive}
                 label="IA en esta conversación"
                 onCheckedChange={() => {
-                  void onPatchConversation({
-                    aiEnabled: !conversation.aiEnabled,
-                  });
+                  if (aiActive) {
+                    // 076: apagar pregunta por cuánto; encender es inmediato.
+                    setEligiendoPausa((v) => !v);
+                    return;
+                  }
+                  // Encender saca también del traspaso: el interruptor dice
+                  // «en pausa» y encenderlo es «que vuelva la IA».
+                  void onPatchConversation(
+                    conversation.handoffAt ? { reactivate: true } : { aiEnabled: true }
+                  );
                 }}
               />
             </div>
+
+            {eligiendoPausa && aiActive && (
+              <div
+                role="group"
+                aria-label="Pausar la IA"
+                className="mt-2.5 rounded-md border bg-background p-2.5"
+              >
+                <p className="text-[12px] font-medium">¿Por cuánto tiempo pausas la IA?</p>
+                <p className="mt-0.5 text-[11px] text-text-3">
+                  Al terminar, vuelve a contestar cuando el cliente escriba.
+                </p>
+                <div className="mt-2 grid grid-cols-3 gap-1.5">
+                  {OPCIONES_PAUSA.map((o) => (
+                    <Button
+                      key={o.valor}
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setEligiendoPausa(false);
+                        void onPatchConversation({ aiEnabled: false, pauseFor: o.valor });
+                      }}
+                    >
+                      {o.etiqueta}
+                    </Button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="mt-2 text-[11px] text-text-3 underline underline-offset-2 hover:text-foreground"
+                  onClick={() => setEligiendoPausa(false)}
+                >
+                  Cancelar
+                </button>
+              </div>
+            )}
 
             {brain?.warning === "doble_respuesta" ? (
               <div className="mt-2.5 flex items-start gap-2 rounded-md border border-danger-soft bg-danger-tint p-2.5">
@@ -409,10 +474,10 @@ export function ContactPanel({
 
         {/* Notas */}
         <section className="p-4">
-          <p className="kicker mb-2">Notas</p>
+          <p className="kicker mb-2">Notas del contacto</p>
           <Textarea
             rows={5}
-            placeholder="Notas internas sobre este contacto…"
+            placeholder="Lo fijo del cliente: dirección, cómo prefiere pagar… (lo de esta conversación va en Nota interna)"
             value={notes}
             disabled={!notesLoaded}
             onChange={(e) => setNotes(e.target.value)}
@@ -424,7 +489,7 @@ export function ContactPanel({
             disabled={savingNotes || !notesLoaded}
             onClick={() => void saveNotes()}
           >
-            {savingNotes ? "Guardando…" : "Guardar notas"}
+            {savingNotes ? "Guardando…" : "Guardar notas del contacto"}
           </Button>
         </section>
       </div>

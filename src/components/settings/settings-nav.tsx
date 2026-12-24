@@ -12,6 +12,8 @@ const TABS: Tab[] = [
   { href: "/settings/templates", label: "Plantillas" },
   { href: "/settings/quick-replies", label: "Respuestas rápidas" },
   { href: "/settings/team", label: "Equipo" },
+  // 077 — Personal: qué ve cada quien cuando un cliente espera.
+  { href: "/settings/alerts", label: "Avisos" },
 ];
 
 /** 015 — "Agenda" solo existe si esta instancia encendió la bandera. */
