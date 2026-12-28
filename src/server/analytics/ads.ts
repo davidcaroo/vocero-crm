@@ -6,6 +6,7 @@ import {
   rate,
   type AdRowDto,
   type AdsBlockDto,
+  type CampaignRowDto,
   type SourceKey,
   type SourceRowDto,
 } from "@/lib/analytics";
@@ -42,13 +43,14 @@ export async function adsBlock(
   organizationId: string,
   period: ResolvedPeriod
 ): Promise<AdsBlockDto> {
-  const [convsPorFuente, leadsPorFuente, convsPorAnuncio, leadsPorAnuncio, previas] =
+  const [convsPorFuente, leadsPorFuente, convsPorAnuncio, leadsPorAnuncio, previas, porCampana] =
     await Promise.all([
       conversacionesPorFuente(organizationId, period.start, period.end),
       prospectosPorFuente(organizationId, period.start, period.end),
       conversacionesPorAnuncio(organizationId, period.start, period.end),
       prospectosPorAnuncio(organizationId, period.start, period.end),
       contarConversaciones(organizationId, period.previousStart, period.previousEnd),
+      conteosPorCampana(organizationId, period.start, period.end),
     ]);
 
   const sources = unirFuentes(convsPorFuente, leadsPorFuente);
@@ -63,7 +65,9 @@ export async function adsBlock(
     adShare: rate(deAnuncio, conversaciones),
     sources,
     ads,
-    empty: conversaciones === 0 && prospectos === 0,
+    campaigns: unirCampanas(porCampana),
+    // Un cliente antiguo que vuelve por un correo no abre conversación nueva.
+    empty: conversaciones === 0 && prospectos === 0 && porCampana.length === 0,
   };
 }
 
@@ -249,7 +253,48 @@ async function prospectosPorAnuncio(
     .groupBy(llave);
 }
 
-/** Las seis fuentes en su orden fijo, solo las que tienen algo. */
+/**
+ * 906 — Personas que escribieron desde cada campaña de correo en el rango.
+ * Prospectos y ventas solo cuentan a quien el correo trajo (`first_contact`):
+ * la venta de un cliente que ya existía no es mérito de la campaña.
+ */
+async function conteosPorCampana(
+  organizationId: string,
+  start: Date,
+  end: Date
+): Promise<Omit<CampaignRowDto, "winRate">[]> {
+  const nuevos = sql`${schema.emailTouch.firstContact} and ${schema.lead.id} is not null`;
+  return getDb()
+    .select({
+      campaign: schema.emailTouch.campaign,
+      conversations: sql<number>`count(*)::int`,
+      leads: sql<number>`count(*) filter (where ${nuevos})::int`,
+      won: sql<number>`count(*) filter (where ${nuevos} and ${schema.pipelineStage.kind} = 'won')::int`,
+    })
+    .from(schema.emailTouch)
+    // `lead` es único por contacto: el join no duplica personas.
+    .leftJoin(schema.lead, eq(schema.lead.contactId, schema.emailTouch.contactId))
+    .leftJoin(schema.pipelineStage, eq(schema.pipelineStage.id, schema.lead.stageId))
+    .where(
+      scoped(
+        schema.emailTouch.organizationId,
+        organizationId,
+        gte(schema.emailTouch.createdAt, start),
+        lt(schema.emailTouch.createdAt, end),
+        notLabContact(schema.emailTouch.contactId)
+      )
+    )
+    .groupBy(schema.emailTouch.campaign);
+}
+
+/** Más conversaciones primero; a igualdad, por nombre. */
+export function unirCampanas(filas: Omit<CampaignRowDto, "winRate">[]): CampaignRowDto[] {
+  return filas
+    .map((f) => ({ ...f, winRate: rate(f.won, f.leads) }))
+    .sort((a, b) => b.conversations - a.conversations || a.campaign.localeCompare(b.campaign));
+}
+
+/** Las fuentes en su orden fijo, solo las que tienen algo. */
 export function unirFuentes(convs: Conteo[], leads: ConteoLeads[]): SourceRowDto[] {
   const conv = new Map(convs.map((c) => [c.key ?? "desconocida", c.n]));
   const lead = new Map(leads.map((l) => [l.key ?? "desconocida", l]));

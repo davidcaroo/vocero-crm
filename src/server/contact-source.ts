@@ -14,6 +14,7 @@ export const SOURCE_VALUES: readonly SourceValue[] = [
   "organico",
   "referido",
   "conocido",
+  "correo",
   "otro",
 ];
 
@@ -22,6 +23,7 @@ export const SOURCE_LABELS: Record<SourceValue | "desconocida", string> = {
   organico: "Contenido orgánico",
   referido: "Referido",
   conocido: "Conocido",
+  correo: "Correo",
   otro: "Otro",
   desconocida: "Sin identificar",
 };
@@ -36,12 +38,15 @@ export function isSourceValue(v: unknown): v is SourceValue {
  *
  * 018 — Salvo que Meta lo haya dicho: si la conversación la abrió un anuncio,
  * la fuente se DEDUCE "anuncio". Lo capturado a mano sigue mandando.
+ * 906 — Después, «correo» si su primer mensaje salió de una campaña.
  */
 export function effectiveSource(
   stored: SourceValue | null,
-  llegoPorAnuncio = false
+  llegoPorAnuncio = false,
+  llegoPorCorreo = false
 ): SourceDto {
   if (stored) return { value: stored, source: "capturada" };
   if (llegoPorAnuncio) return { value: "anuncio", source: "deducida" };
+  if (llegoPorCorreo) return { value: "correo", source: "deducida" };
   return { value: "desconocida", source: "deducida" };
 }

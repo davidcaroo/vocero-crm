@@ -211,6 +211,7 @@ export type SourceValue =
   | "organico"
   | "referido"
   | "conocido"
+  | "correo"
   | "otro";
 
 export type SourceDto = {

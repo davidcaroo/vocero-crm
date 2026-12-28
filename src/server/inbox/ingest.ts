@@ -25,6 +25,7 @@ import {
   type AnuncioDeOrigen,
 } from "@/server/attribution/referral";
 import { registrarAnuncioDeOrigen } from "@/server/attribution/store";
+import { campanaDeCorreo, registrarCampanaDeCorreo } from "@/server/attribution/correo";
 import { onLeadActivity } from "@/server/inbox/lead-activity";
 import { maybeRunAgentTurn } from "@/server/ai/trigger";
 import { pausarIaPorRespuestaManual } from "@/server/inbox/pausa-manual";
@@ -570,6 +571,27 @@ export async function ingestInboundMessage(input: {
   }
 
   const waTimestamp = toDate(input.timestamp);
+
+  // 906 — ¿Escribe desde una campaña de correo? Igual que el anuncio: antes del
+  // dedup, idempotente por sí mismo, y su fallo no detiene el mensaje.
+  const campaign = campanaDeCorreo(input.text);
+  if (campaign) {
+    try {
+      await registrarCampanaDeCorreo({
+        organizationId,
+        contactId: contact.id,
+        conversationId: conversation.id,
+        waMessageId: input.waMessageId,
+        campaign,
+        at: waTimestamp,
+      });
+    } catch (err) {
+      console.warn(
+        `[atribucion] no se registró la campaña de correo de ${conversation.id}:`,
+        err instanceof Error ? err.message : err
+      );
+    }
+  }
 
   // Idempotencia dura: mismo wa_message_id → sin efectos adicionales.
   const inserted = await db

@@ -39,6 +39,8 @@ const prefixes = {
   waCall: "call",
   // 905 — cotizador
   quote: "qt",
+  // 906 — campañas de correo
+  emailTouch: "eml",
   // 050 — notas internas del hilo
   conversationNote: "nota",
 } as const;

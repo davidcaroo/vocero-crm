@@ -179,7 +179,7 @@ export const contact = pgTable(
      * que ya existían.
      */
     source: text("source", {
-      enum: ["anuncio", "organico", "referido", "conocido", "otro"],
+      enum: ["anuncio", "organico", "referido", "conocido", "correo", "otro"],
     }),
     archivedAt: timestamp("archived_at"),
     /**
@@ -1016,6 +1016,34 @@ export const adAttribution = pgTable(
     index("ad_attribution_org_contact_idx").on(t.organizationId, t.contactId),
     // 018 — la imagen ya guardada de un anuncio, y a qué filas asignarla.
     index("ad_attribution_org_source_idx").on(t.organizationId, t.sourceId),
+  ]
+);
+
+/**
+ * 906 — Quién escribió desde una campaña de correo. Una fila por contacto y
+ * campaña: alguien puede volver por otra campaña meses después.
+ */
+export const emailTouch = pgTable(
+  "email_touch",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    contactId: text("contact_id")
+      .notNull()
+      .references(() => contact.id, { onDelete: "cascade" }),
+    campaign: text("campaign").notNull(),
+    /** Era lo primero que escribía: el correo lo trajo, no solo lo reactivó. */
+    firstContact: boolean("first_contact").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("email_touch_org_contact_campaign_uq").on(
+      t.organizationId,
+      t.contactId,
+      t.campaign
+    ),
   ]
 );
 

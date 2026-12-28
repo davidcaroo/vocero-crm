@@ -87,6 +87,24 @@ export function AdsSection({
             )}
           </div>
 
+          {data.campaigns.length > 0 && (
+            <div>
+              <Subhead>Por campaña de correo</Subhead>
+              <Filas
+                primera="Campaña"
+                filas={data.campaigns.map((c) => ({
+                  key: c.campaign,
+                  titulo: <span className="font-medium">{c.campaign}</span>,
+                  conteos: c,
+                }))}
+              />
+              <p className="mt-2 text-[11px] text-text-3">
+                Personas que escribieron con el texto del botón del correo. «Prospectos» y
+                «Ventas» solo cuentan a quienes escribían por primera vez.
+              </p>
+            </div>
+          )}
+
           <div className="space-y-1 text-[11px] text-text-3">
             <p>
               «Ventas» son los prospectos del periodo que hoy están en Ganado; «Cierre» es
@@ -94,7 +112,8 @@ export function AdsSection({
             </p>
             <p>
               El origen es el que capturaste en el contacto; si no hay, se deduce «Anuncio»
-              cuando Meta dijo de qué anuncio llegó. Aquí solo se cuenta: el costo por
+              cuando Meta dijo de qué anuncio llegó, o «Correo» cuando su primer mensaje salió de
+              una campaña. Aquí solo se cuenta: el costo por
               prospecto y el retorno necesitarían el gasto de cada anuncio.
             </p>
           </div>

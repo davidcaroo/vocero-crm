@@ -16,9 +16,11 @@ import type {
   FichaValue,
   LossReason,
   StageDto,
+  SourceDto,
 } from "@/lib/types";
 import { cn, formatPhone } from "@/lib/utils";
 import { AnuncioOrigen } from "@/components/anuncio-origen";
+import { SOURCE_LABELS, SOURCE_VALUES } from "@/server/contact-source";
 import { ContactAvatar } from "@/components/avatar";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -83,6 +85,9 @@ export function ContactPanel({
   const [leadId, setLeadId] = useState<string | null>(null);
   // 018: de qué anuncio llegó; null si escribió por su cuenta.
   const [anuncio, setAnuncio] = useState<AnuncioDto | null>(null);
+  // 906: origen efectivo y campañas de correo desde las que ha escrito.
+  const [source, setSource] = useState<SourceDto | null>(null);
+  const [emailCampaigns, setEmailCampaigns] = useState<string[]>([]);
   // Quién responde (agente incluido, cerebro externo o los dos): sin esto, el
   // toggle "Respondiendo" mentiría cuando el agente aún no se ha
   // configurado/encendido, y pediría la clave de IA aunque conteste Nea.
@@ -121,6 +126,8 @@ export function ContactPanel({
       setCurrentStageId(detail.stage?.id ?? null);
       setLeadId(detail.lead?.id ?? null);
       setAnuncio(detail.anuncio ?? null);
+      setSource(detail.contact?.source ?? null);
+      setEmailCampaigns(detail.emailCampaigns ?? []);
     }
     if (stagesRes) setStages(stagesRes.stages);
     setNotesLoaded(true);
@@ -143,6 +150,8 @@ export function ContactPanel({
       // La imagen del creativo se copia después de que entra el mensaje: este
       // refetch en vivo es lo que la hace aparecer sin recargar.
       setAnuncio(detail.anuncio ?? null);
+      setSource(detail.contact?.source ?? null);
+      setEmailCampaigns(detail.emailCampaigns ?? []);
     }
   }, [contactId, loadBrain]);
 
@@ -150,6 +159,8 @@ export function ContactPanel({
     setNotesLoaded(false);
     // Al cambiar de contacto no puede asomarse el anuncio del anterior.
     setAnuncio(null);
+    setSource(null);
+    setEmailCampaigns([]);
     void refetch();
   }, [refetch]);
 
@@ -198,6 +209,16 @@ export function ContactPanel({
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ ficha: patch }),
+    }).catch(() => null);
+    void refreshLive();
+  }
+
+  /** 906 — `""` borra lo puesto a mano y vuelve al origen deducido. */
+  async function saveSource(value: string) {
+    await fetch(`/api/contacts/${contactId}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ source: value || null }),
     }).catch(() => null);
     void refreshLive();
   }
@@ -403,6 +424,38 @@ export function ContactPanel({
           {anuncio && (
             <div className="mt-3">
               <AnuncioOrigen anuncio={anuncio} />
+            </div>
+          )}
+
+          {source && (
+            <div className="mt-3 text-[13px]">
+              <div className="flex items-center justify-between gap-3">
+                <label htmlFor="contact-source" className="text-text-2">
+                  Origen
+                </label>
+                <select
+                  id="contact-source"
+                  value={source.source === "capturada" ? source.value : ""}
+                  onChange={(e) => void saveSource(e.target.value)}
+                  className="h-8 min-w-0 rounded-md border bg-background px-2 text-[13px]"
+                >
+                  <option value="">
+                    {source.source === "deducida"
+                      ? `${SOURCE_LABELS[source.value]}${source.value === "desconocida" ? "" : " (automático)"}`
+                      : "Automático"}
+                  </option>
+                  {SOURCE_VALUES.map((v) => (
+                    <option key={v} value={v}>
+                      {SOURCE_LABELS[v]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {emailCampaigns.length > 0 && (
+                <p className="mt-1.5 text-[11px] text-text-3">
+                  Escribió desde el correo: {emailCampaigns.join(", ")}
+                </p>
+              )}
             </div>
           )}
         </section>

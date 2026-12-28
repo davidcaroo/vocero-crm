@@ -9,6 +9,8 @@ import {
   getContactStage,
   serializeContact,
 } from "@/server/contacts";
+import { SOURCE_VALUES } from "@/server/contact-source";
+import { correoDelContacto } from "@/server/attribution/correo";
 import { upsertFicha } from "@/server/bot/ficha";
 import { cuentaComoAnuncio } from "@/lib/anuncios";
 import {
@@ -24,16 +26,25 @@ export const GET = withAuth(async (session, _req: Request, ctx: Params) => {
   const { id } = await ctx.params;
   const contact = await getContactById(session.organizationId, id);
   if (!contact) return apiError(404, "not_found", "Contacto no encontrado");
-  const [stageRow, anuncio] = await Promise.all([
+  const [stageRow, anuncio, correo] = await Promise.all([
     getContactStage(session.organizationId, id),
     anuncioDelContacto(session.organizationId, id),
+    correoDelContacto(session.organizationId, id),
   ]);
   // 018 — Sin imagen todavía: se reintenta en segundo plano y llega por SSE.
   if (anuncio && !anuncio.imageAssetId) {
     repararImagenSiFalta(session.organizationId, id);
   }
   return Response.json({
-    contact: serializeContact(contact, null, null, cuentaComoAnuncio(anuncio)),
+    contact: serializeContact(
+      contact,
+      null,
+      null,
+      cuentaComoAnuncio(anuncio),
+      correo.firstContact
+    ),
+    // 906 — campañas de correo desde las que ha escrito.
+    emailCampaigns: correo.campaigns,
     // 018 — de qué anuncio llegó, o null si escribió por su cuenta.
     anuncio,
     stage: stageRow
@@ -51,6 +62,8 @@ export const GET = withAuth(async (session, _req: Request, ctx: Params) => {
 const patchSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   notes: z.string().max(4000).nullable().optional(),
+  /** 906 — Origen puesto a mano; `null` lo devuelve al deducido. */
+  source: z.enum(SOURCE_VALUES).nullable().optional(),
   /** 027 — El agente no le responde a esta persona; se lleva a su conversación. */
   aiPaused: z.boolean().optional(),
   archived: z.boolean().optional(),
@@ -87,6 +100,7 @@ export const PATCH = withAuth(async (session, req: Request, ctx: Params) => {
     set.nameSource = "manual";
   }
   if (body.data.notes !== undefined) set.notes = body.data.notes;
+  if (body.data.source !== undefined) set.source = body.data.source;
   if (body.data.aiPaused !== undefined) set.aiPaused = body.data.aiPaused;
   if (body.data.archived !== undefined) {
     set.archivedAt = body.data.archived ? new Date() : null;
@@ -109,8 +123,17 @@ export const PATCH = withAuth(async (session, req: Request, ctx: Params) => {
   if (body.data.aiPaused !== undefined) {
     await pauseConversations(session.organizationId, [id], body.data.aiPaused);
   }
-  const anuncio = await anuncioDelContacto(session.organizationId, id);
+  const [anuncio, correo] = await Promise.all([
+    anuncioDelContacto(session.organizationId, id),
+    correoDelContacto(session.organizationId, id),
+  ]);
   return Response.json({
-    contact: serializeContact(updated[0], null, null, cuentaComoAnuncio(anuncio)),
+    contact: serializeContact(
+      updated[0],
+      null,
+      null,
+      cuentaComoAnuncio(anuncio),
+      correo.firstContact
+    ),
   });
 });

@@ -9,7 +9,9 @@ export function serializeContact(
   stageName: string | null = null,
   priority: PriorityValue | null = null,
   /** 018: si llegó por un anuncio, la fuente no capturada se deduce "anuncio". */
-  llegoPorAnuncio = false
+  llegoPorAnuncio = false,
+  /** 906: si su primer mensaje salió de una campaña, se deduce "correo". */
+  llegoPorCorreo = false
 ) {
   return {
     id: c.id,
@@ -19,7 +21,7 @@ export function serializeContact(
     stageName,
     archivedAt: c.archivedAt?.toISOString() ?? null,
     aiPaused: c.aiPaused,
-    source: effectiveSource(c.source, llegoPorAnuncio),
+    source: effectiveSource(c.source, llegoPorAnuncio, llegoPorCorreo),
     priority,
     // Viaja siempre, aunque esté vacía: la pantalla necesita distinguir "aún
     // no la han llenado" de "este contacto no la trae".

@@ -198,6 +198,17 @@ export type AdRowDto = {
   winRate: RateDto;
 };
 
+/** 906 — Quién escribió desde cada campaña de correo en el periodo. */
+export type CampaignRowDto = {
+  campaign: string;
+  /** Personas que escribieron desde la campaña, nuevas o ya conocidas. */
+  conversations: number;
+  /** De ellas, las que escribían por primera vez. */
+  leads: number;
+  won: number;
+  winRate: RateDto;
+};
+
 export type AdsBlockDto = {
   period: PeriodDto;
   /** Conversaciones que empezaron en el periodo, contra el anterior. */
@@ -206,6 +217,7 @@ export type AdsBlockDto = {
   adShare: RateDto;
   sources: SourceRowDto[];
   ads: AdRowDto[];
+  campaigns: CampaignRowDto[];
   empty: boolean;
 };
 

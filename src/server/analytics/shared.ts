@@ -53,7 +53,8 @@ export function localDateExpr(
 /**
  * El origen EFECTIVO del contacto, en SQL: el capturado manda; sin capturar,
  * «anuncio» si su PRIMER anuncio de origen es un anuncio (no una publicación);
- * si no, NULL (= sin identificar).
+ * después «correo» si su primer mensaje salió de una campaña (906); si no,
+ * NULL (= sin identificar).
  *
  * Es la misma regla que la ficha del contacto (018: la primera fila de
  * `ad_attribution` + `cuentaComoAnuncio` + `effectiveSource`): si Resultados
@@ -71,6 +72,12 @@ export function effectiveSourceExpr(
     where primero."organization_id" = ${organizationIdColumn}
       and primero."contact_id" = ${contactIdColumn}
     order by primero."created_at" asc, primero."id" asc
+    limit 1
+  ), (
+    select 'correo' from "email_touch" et
+    where et."organization_id" = ${organizationIdColumn}
+      and et."contact_id" = ${contactIdColumn}
+      and et."first_contact"
     limit 1
   ))`;
 }
