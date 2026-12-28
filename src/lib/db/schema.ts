@@ -1034,8 +1034,7 @@ export const emailTouch = pgTable(
       .notNull()
       .references(() => contact.id, { onDelete: "cascade" }),
     campaign: text("campaign").notNull(),
-    /** Era lo primero que escribía: el correo lo trajo, no solo lo reactivó. */
-    firstContact: boolean("first_contact").notNull(),
+    /** Hora del mensaje. Si era el primero de la persona se deduce al leer. */
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (t) => [

@@ -3,6 +3,7 @@ import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
 import { normalizeText } from "@/lib/search";
+import { correoEsPrimerMensaje } from "@/server/analytics/shared";
 
 /**
  * 906 — De qué campaña de correo viene quien escribe.
@@ -34,40 +35,29 @@ export function campanaDeCorreo(texto: string | null): string | null {
 }
 
 /**
- * Una fila por contacto y campaña: el UNIQUE absorbe los reintentos de Meta.
- * `firstContact` se calcula en el mismo INSERT y excluye el propio mensaje, así
- * que da igual si ya se guardó.
+ * Una fila por contacto y campaña, con la hora del primer mensaje: los
+ * reintentos de Meta no duplican, y si dos llegan desordenados queda el más
+ * temprano.
  */
 export async function registrarCampanaDeCorreo(input: {
   organizationId: string;
   contactId: string;
-  conversationId: string;
-  waMessageId: string;
   campaign: string;
   at: Date;
 }): Promise<void> {
+  const t = schema.emailTouch;
   await getDb()
-    .insert(schema.emailTouch)
+    .insert(t)
     .values({
       id: newId("emailTouch"),
       organizationId: input.organizationId,
       contactId: input.contactId,
       campaign: input.campaign,
-      firstContact: sql<boolean>`not exists (
-        select 1 from "message" previo
-        where previo."organization_id" = ${input.organizationId}
-          and previo."conversation_id" = ${input.conversationId}
-          and previo."direction" = 'in'
-          and previo."wa_message_id" is distinct from ${input.waMessageId}
-      )`,
       createdAt: input.at,
     })
-    .onConflictDoNothing({
-      target: [
-        schema.emailTouch.organizationId,
-        schema.emailTouch.contactId,
-        schema.emailTouch.campaign,
-      ],
+    .onConflictDoUpdate({
+      target: [t.organizationId, t.contactId, t.campaign],
+      set: { createdAt: sql`least(${t.createdAt}, excluded."created_at")` },
     });
 }
 
@@ -79,7 +69,7 @@ export async function correoDelContacto(
   const filas = await getDb()
     .select({
       campaign: schema.emailTouch.campaign,
-      firstContact: schema.emailTouch.firstContact,
+      firstContact: correoEsPrimerMensaje(),
     })
     .from(schema.emailTouch)
     .where(

@@ -13,6 +13,7 @@ import {
 import { SOURCE_LABELS, SOURCE_VALUES } from "@/server/contact-source";
 import type { ResolvedPeriod } from "@/server/analytics/period";
 import {
+  correoEsPrimerMensaje,
   effectiveSourceExpr,
   firstAttributionIdExpr,
   notLabContact,
@@ -255,7 +256,7 @@ async function prospectosPorAnuncio(
 
 /**
  * 906 — Personas que escribieron desde cada campaña de correo en el rango.
- * Prospectos y ventas solo cuentan a quien el correo trajo (`first_contact`):
+ * Prospectos y ventas solo cuentan a quien el correo trajo (`correoEsPrimerMensaje`):
  * la venta de un cliente que ya existía no es mérito de la campaña.
  */
 async function conteosPorCampana(
@@ -263,7 +264,7 @@ async function conteosPorCampana(
   start: Date,
   end: Date
 ): Promise<Omit<CampaignRowDto, "winRate">[]> {
-  const nuevos = sql`${schema.emailTouch.firstContact} and ${schema.lead.id} is not null`;
+  const nuevos = sql`${correoEsPrimerMensaje()} and ${schema.lead.id} is not null`;
   return getDb()
     .select({
       campaign: schema.emailTouch.campaign,

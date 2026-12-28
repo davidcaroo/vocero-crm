@@ -24,8 +24,9 @@ El mensaje entrante debe decir **«vi su correo»**. Con eso, la campaña es, en
 ## Qué se guarda
 
 Tabla `email_touch` (migración 0028, solo agrega): una fila por contacto y campaña, única,
-así que un reintento de Meta no duplica. `first_contact` dice si era lo primero que esa
-persona escribía.
+así que un reintento de Meta no duplica. Si era lo primero que esa persona
+escribía no se guarda: se deduce al leer por la hora de los mensajes, porque dos mensajes
+seguidos se procesan a la vez y en cualquier orden.
 
 La migración marca también los chats que ya existían. Las conversaciones del Laboratorio
 no cuentan.

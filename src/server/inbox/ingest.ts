@@ -580,8 +580,6 @@ export async function ingestInboundMessage(input: {
       await registrarCampanaDeCorreo({
         organizationId,
         contactId: contact.id,
-        conversationId: conversation.id,
-        waMessageId: input.waMessageId,
         campaign,
         at: waTimestamp,
       });

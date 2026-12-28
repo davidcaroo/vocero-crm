@@ -3,7 +3,6 @@ CREATE TABLE "email_touch" (
 	"organization_id" text NOT NULL,
 	"contact_id" text NOT NULL,
 	"campaign" text NOT NULL,
-	"first_contact" boolean NOT NULL,
 	"created_at" timestamp DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
@@ -12,15 +11,8 @@ ALTER TABLE "email_touch" ADD CONSTRAINT "email_touch_contact_id_contact_id_fk" 
 CREATE UNIQUE INDEX "email_touch_org_contact_campaign_uq" ON "email_touch" USING btree ("organization_id","contact_id","campaign");--> statement-breakpoint
 -- 906: los chats que ya existían, con la misma regla que `campanaDeCorreo`
 -- (src/server/attribution/correo.ts). Sin códigos «Ref:»: aún no se usaban.
-INSERT INTO "email_touch" ("id", "organization_id", "contact_id", "campaign", "first_contact", "created_at")
+INSERT INTO "email_touch" ("id", "organization_id", "contact_id", "campaign", "created_at")
 SELECT 'eml_' || substr(md5(t."message_id"), 1, 20), t."organization_id", t."contact_id", t."campaign",
-  NOT EXISTS (
-    SELECT 1 FROM "message" previo
-    WHERE previo."organization_id" = t."organization_id"
-      AND previo."conversation_id" = t."conversation_id"
-      AND previo."direction" = 'in'
-      AND coalesce(previo."wa_timestamp", previo."created_at") < t."at"
-  ),
   t."at"
 FROM (
   SELECT m."id" AS "message_id", m."organization_id", c."contact_id", m."conversation_id",

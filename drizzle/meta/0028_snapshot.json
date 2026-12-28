@@ -2227,12 +2227,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "first_contact": {
-          "name": "first_contact",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp",

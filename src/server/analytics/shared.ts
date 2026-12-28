@@ -51,6 +51,26 @@ export function localDateExpr(
 }
 
 /**
+ * 906 — ¿Esta fila de `email_touch` fue lo primero que escribió la persona? El
+ * correo la trajo, no solo la reactivó.
+ *
+ * Se deduce al leer, por la hora de los mensajes, y no se guarda al recibir:
+ * dos mensajes seguidos se procesan a la vez y en cualquier orden. Va con los
+ * nombres escritos: la consulta que la use lee de "email_touch" sin alias.
+ */
+export function correoEsPrimerMensaje(): SQL<boolean> {
+  return sql<boolean>`not exists (
+    select 1 from "message" previo
+    join "conversation" conv on conv."id" = previo."conversation_id"
+    where conv."contact_id" = "email_touch"."contact_id"
+      and conv."is_test" = false
+      and previo."organization_id" = "email_touch"."organization_id"
+      and previo."direction" = 'in'
+      and coalesce(previo."wa_timestamp", previo."created_at") < "email_touch"."created_at"
+  )`;
+}
+
+/**
  * El origen EFECTIVO del contacto, en SQL: el capturado manda; sin capturar,
  * «anuncio» si su PRIMER anuncio de origen es un anuncio (no una publicación);
  * después «correo» si su primer mensaje salió de una campaña (906); si no,
@@ -74,10 +94,10 @@ export function effectiveSourceExpr(
     order by primero."created_at" asc, primero."id" asc
     limit 1
   ), (
-    select 'correo' from "email_touch" et
-    where et."organization_id" = ${organizationIdColumn}
-      and et."contact_id" = ${contactIdColumn}
-      and et."first_contact"
+    select 'correo' from "email_touch"
+    where "email_touch"."organization_id" = ${organizationIdColumn}
+      and "email_touch"."contact_id" = ${contactIdColumn}
+      and ${correoEsPrimerMensaje()}
     limit 1
   ))`;
 }
