@@ -246,7 +246,7 @@ export function CotizadorClient({
                 {guardando ? "Guardando…" : "Guardar y ver propuesta"}
               </Button>
               <p className="mt-2 text-xs text-text-3">
-                Peso cobrable = mayor entre físico y volumétrico (L×A×H ÷ 2500). Se promedia por caja: de 5 a 30 kg tarifa plena, sobre 30 kg kilo adicional. Seguro: hasta $250.000, $1.200; más, 0,05 %.
+                Peso cobrable = mayor entre físico y volumétrico (L×A×H ÷ 2500). Se promedia por caja: de 5 a 30 kg tarifa plena, sobre 30 kg kilo adicional. Seguro: hasta $250.000, $1.200; más, 0,5 %.
               </p>
             </section>
 

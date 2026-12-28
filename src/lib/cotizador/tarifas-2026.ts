@@ -74,8 +74,8 @@ export const DESCUENTOS = [0, 5, 10, 12, 15] as const;
 /** Seguro: hasta este valor declarado se cobra la tarifa fija… */
 export const SEGURO_TOPE_FIJO = 250_000;
 export const SEGURO_FIJO = 1_200;
-/** …y por encima, este porcentaje del valor declarado (0,05 %, confirmado por el dueño). */
-export const SEGURO_PCT = 0.05;
+/** …y por encima, este porcentaje del valor declarado (0,5 %, según el tarifario). */
+export const SEGURO_PCT = 0.5;
 /** Semanas por mes para proyectar (52 / 12). */
 export const SEMANAS_MES = 52 / 12;
 export const VIGENCIA_DIAS = 30;

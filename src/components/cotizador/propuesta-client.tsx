@@ -216,7 +216,7 @@ export function PropuestaClient({
               Se promedia el peso de las cajas del envío. Mercancía de 5 a 30 kg por caja: tarifa plena; por encima de 30 kg, cada
               kilo adicional se cobra aparte.
             </li>
-            <li>Seguro sobre el valor declarado por el cliente: hasta $250.000, $1.200; por encima, 0,05 % del valor.</li>
+            <li>Seguro sobre el valor declarado por el cliente: hasta $250.000, $1.200; por encima, 0,5 % del valor.</li>
             <li>Documentos y paquetes de 1 a 4 kg: tarifa de 1–2 kg más kilo adicional.</li>
             <li>El valor mensual es una proyección (52 semanas ÷ 12) con el volumen indicado.</li>
             <li>Vigencia de la propuesta: {VIGENCIA_DIAS} días desde su fecha.</li>

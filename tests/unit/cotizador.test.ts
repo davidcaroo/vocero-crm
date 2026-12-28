@@ -52,11 +52,11 @@ describe("cotizador Logincargo", () => {
     expect(r.lineas[0]!.pesoCobrableKg).toBe(14.4);
   });
 
-  it("seguro: hasta $250.000 son $1.200; por encima, 0,05 %", () => {
+  it("seguro: hasta $250.000 son $1.200; por encima, 0,5 %", () => {
     expect(seguroPorValor(100_000)).toBe(1200);
     expect(seguroPorValor(250_000)).toBe(1200);
-    expect(seguroPorValor(1_000_000)).toBe(500);
-    expect(seguroPorValor(10_000_000)).toBe(5000);
+    expect(seguroPorValor(1_000_000)).toBe(5000);
+    expect(seguroPorValor(290_000)).toBe(1450);
   });
 
   it("descuento solo sobre el flete; seguro se suma después", () => {

@@ -20,8 +20,8 @@ la ficha del contacto, mandarla por WhatsApp y descargarla en PDF.
    adicional. Cartagena 45 kg = 10.900 + 15 × 410 = $17.050; 45,25 kg = $17.152,50.
 4. **Doc y paquetes (< 5 kg):** la tarifa 1–2 kg cubre hasta 2 kg; desde ahí, kilo adicional doc.
 5. **Seguro** (16-dic, corrección del dueño): el valor declarado lo pone SIEMPRE el cliente
-   (obligatorio). Hasta $250.000 → $1.200 fijos; por encima → 0,05 % del valor. Confirmado
-   el 0,05 % aunque entre $250.001 y $2.400.000 sale menos de $1.200.
+   (obligatorio). Hasta $250.000 → $1.200 fijos; por encima → 0,5 % del valor
+   (28-dic, corregido según el tarifario; antes estaba en 0,05 %).
 6. **Descuento:** 0 / 5 / 10 / 12 / 15 % sobre el flete, no sobre el seguro.
 7. **Salida:** guardar ligada al contacto, enviar por WhatsApp, PDF.
 

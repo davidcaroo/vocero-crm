@@ -22,7 +22,7 @@ import {
  *   se cotiza UNA caja promedio: de 5 a 30 kg paga la tarifa plena; por encima
  *   de 30, cada kilo extra a `kiloAd`. Flete = caja promedio × nº de cajas.
  * - Seguro sobre el valor declarado (lo pone siempre el cliente): hasta
- *   $250.000, $1.200 fijos; por encima, 0,05 % del valor.
+ *   $250.000, $1.200 fijos; por encima, 0,5 % del valor.
  */
 
 // Medidas en 0 = "no se conocen": el volumétrico da 0 y se cobra el kilo físico.
