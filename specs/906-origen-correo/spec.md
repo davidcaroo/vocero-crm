@@ -1,7 +1,7 @@
 # 906 — Origen «Correo»
 
 > Módulo propio de David Caro (serie 900). Carril ligero. No se reporta a upstream.
-> **Estado: en rama `feat/906-origen-correo`, sin publicar (28-dic-2026).**
+> **Estado: publicado el 28-dic-2026.**
 
 ## Para qué
 
